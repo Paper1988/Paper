@@ -4,7 +4,7 @@ import emojis from '@/libs/emoji/emoji.js'
 import { Logger } from '@/libs/utils/logger.js'
 import type { MenuType } from '@/typings/component.js'
 import { GuildMember, MessageFlags, TextChannel, type AnySelectMenuInteraction } from 'discord.js'
-import type { Player, Track } from 'moonlink.js'
+import type { MusicTrack } from '@/Systems/Music/types.js'
 
 export default {
     id: 'addSong',
@@ -34,7 +34,7 @@ export default {
             })
         }
 
-        if (!client.moonlink) {
+        if (!client.musicManager) {
             return interaction.reply({
                 content: `${emojis.outage} | 發生未知錯誤`,
                 flags: MessageFlags.Ephemeral
@@ -43,31 +43,25 @@ export default {
 
         try {
             const db = await MusicDbFetch(interaction.guild!)
-            const currentPlayer = client.moonlink.players.get(interaction.guildId!) as Player
-
-            let player: Player
-
-            if (!currentPlayer) {
-                player = client.moonlink.players.create({
-                    guildId: interaction.guildId!,
-                    voiceChannelId: VoiceChannel.id,
-                    textChannelId: interaction.channel.id,
-                    autoLeave: true,
-                    autoPlay: db.autoplay ?? false,
-                    loop: db.repeatMode ?? 'off',
-                    volume: db.volume ?? 50
+            const music = client.musicManager
+            const player = await music.getOrCreatePlayer({
+                guildId: interaction.guildId!,
+                voiceChannelId: VoiceChannel.id,
+                textChannelId: interaction.channel.id,
+                autoPlay: db.autoplay ?? false,
+                loop: db.repeatMode ?? 'off',
+                volume: db.volume ?? 50
+            })
+            if (player.voiceChannelId !== VoiceChannel.id) {
+                return interaction.reply({
+                    content: '請加入機器人所在的語音頻道',
+                    flags: MessageFlags.Ephemeral
                 })
-            } else {
-                player = currentPlayer
             }
 
-            if (!player.connected) {
-                player.connect({ selfDeaf: true })
-            }
-
-            const result = await client.moonlink.search({
+            const result = await client.musicManager.search({
                 query: songUrl!,
-                requester: interaction.user
+                requesterId: interaction.user.id
             })
 
             if (!result.tracks.length || !result.tracks[0]) {
@@ -77,11 +71,12 @@ export default {
                 })
             }
 
-            const track = result.tracks[0] as Track
-            player.queue.add(track)
+            const track = result.tracks[0] as MusicTrack
+            await music.enqueue(player.guildId, [track])
 
-            if (!player.playing && !player.paused) {
-                await player.play()
+            const latest = await music.getPlayer(player.guildId)
+            if (latest && !latest.playing && !latest.paused) {
+                await music.play(player.guildId)
             }
 
             await interaction.reply({

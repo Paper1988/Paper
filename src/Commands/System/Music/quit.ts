@@ -3,7 +3,6 @@ import { deleteMessageAfter, validateVoiceChannel } from '@/Systems/Music.js'
 import emojis from '@/libs/emoji/emoji.js'
 import type { SubCommandType } from '@/typings/command.js'
 import { ChatInputCommandInteraction, GuildMember, MessageFlags } from 'discord.js'
-import { Player } from 'moonlink.js'
 
 export default {
     subCommand: 'music.quit',
@@ -13,9 +12,10 @@ export default {
 
         if (!(await validateVoiceChannel(interaction, client, VoiceChannel))) return
 
-        const player = client.moonlink?.players.get(interaction.guildId!) as Player
+        const music = client.musicManager
+        const player = await music?.getPlayer(interaction.guildId!)
 
-        await player.destroy()
+        if (music && player) await music.destroyPlayer(player.guildId)
 
         await interaction
             .reply({

@@ -9,7 +9,6 @@ import {
 } from '@/Systems/Music.js'
 import type { SubCommandType } from '@/typings/command.js'
 import { ChatInputCommandInteraction, EmbedBuilder, GuildMember, MessageFlags } from 'discord.js'
-import type { Player } from 'moonlink.js'
 
 export default {
     subCommand: 'music.settings',
@@ -20,8 +19,9 @@ export default {
 
         if (!(await validateVoiceChannel(interaction, client, VoiceChannel))) return
 
-        const player = client.moonlink?.players.get(interaction.guildId!) as Player
-        if (!player || !player.current) {
+        const music = client.musicManager
+        const player = await music?.getPlayer(interaction.guildId!)
+        if (!music || !player?.currentTrack) {
             return await interaction
                 .reply({
                     content: `${emojis.warning} | 目前沒有正在播放的音樂!`,
@@ -38,22 +38,22 @@ export default {
 
         switch (options.getString('options')) {
             case 'skip':
-                if (!queue.tracks[0] && !player.autoPlay) {
+                if (!queue[0] && !player.autoPlay) {
                     return interaction.reply({
                         content: `${emojis.outage} | 這是最後一首歌了!`
                     })
                 }
-                await player.skip()
+                await music.skip(player.guildId)
                 return interaction.reply({
                     content: `${emojis.frontforward} | 成功跳過歌曲`
                 })
 
             case 'stop':
-                await player.stop()
                 await updateMusicPlayerStatus(player, client, true)
-                player.queue.clear()
+                await music.stop(player.guildId)
+                await music.clearQueue(player.guildId)
                 clearPlayer(player, client)
-                await player.disconnect()
+                await music.disconnect(player.guildId)
 
                 return interaction.reply({
                     content: '<:stop:1265562218498363422> | 成功停止音樂並退出語音頻道'
@@ -61,31 +61,29 @@ export default {
 
             case 'togglePause':
                 if (!player.paused) {
-                    await player.pause()
+                    await music.pause(player.guildId)
                     return interaction.reply({
                         content: '<:pause:1265561390358331462> | 成功暫停播放歌曲'
                     })
                 } else {
-                    await player.resume()
+                    await music.resume(player.guildId)
                     return interaction.reply({
                         content: '<:play:1265561505458294826> | 成功恢復播放歌曲'
                     })
                 }
 
             case 'shuffle':
-                player.queue.shuffle()
+                await music.shuffle(player.guildId)
                 return interaction.reply({
                     content: '<:shuffle:1265561846690222081> | 成功隨機播放歌曲'
                 })
 
             case 'autoplay':
-                if (player.autoPlay) player.setAutoPlay(true)
-                else player.setAutoPlay(false)
-
-                Mode = player.autoPlay
+                Mode = !player.autoPlay
+                await music.setAutoPlay(player.guildId, Mode)
                 await MusicDB.findOneAndUpdate(
                     { GuildID: player.guildId },
-                    { autoplayMode: Mode ? true : false },
+                    { autoplay: Mode ? true : false },
                     { new: true, upsert: true }
                 )
                 return interaction.reply({
@@ -95,24 +93,16 @@ export default {
                 })
 
             case 'previous':
-                await player.back()
+                await music.previous(player.guildId)
                 return interaction.reply({
                     content: `${emojis.backforward} | 成功播放上一首歌曲`
                 })
 
             case 'repeat':
-                switch (player.loop) {
-                    case 'off':
-                        player.setLoop('track')
-                        break
-                    case 'track':
-                        player.setLoop('queue')
-                        break
-                    case 'queue':
-                        player.setLoop('off')
-                        break
-                }
-                normalizedMode = player.loop === 'off' ? 0 : player.loop === 'track' ? 1 : 2
+                const loop =
+                    player.loop === 'off' ? 'track' : player.loop === 'track' ? 'queue' : 'off'
+                await music.setLoop(player.guildId, loop)
+                normalizedMode = loop === 'off' ? 0 : loop === 'track' ? 1 : 2
 
                 await MusicDB.findOneAndUpdate(
                     { GuildID: player.guildId },
@@ -130,25 +120,25 @@ export default {
                 })
 
             case 'queue':
-                leftSongs = queue.tracks.length - 10
+                leftSongs = queue.length - 10
 
                 const embed = new EmbedBuilder()
                     .setColor('Purple')
-                    .setImage(queue.tracks[0]?.artworkUrl!)
+                    .setImage(queue[0]?.artworkUrl ?? null)
                     .setTimestamp()
 
-                if (player.current) {
+                if (player.currentTrack) {
                     embed.setDescription(
                         `${emojis.queue} | 播放佇列\n**現在播放:** [${
-                            player.current.title
-                        }](${player.current.uri}) | \` ${formatDuration(
-                            player.current.duration
+                            player.currentTrack.title
+                        }](${player.currentTrack.uri}) | \` ${formatDuration(
+                            player.currentTrack.duration
                         )} \``
                     )
                 }
 
-                if (player.queue.size > 0) {
-                    const tracks = player.queue.tracks.map((track, index) => {
+                if (player.queue.length > 0) {
+                    const tracks = player.queue.map((track, index) => {
                         return `**${index + 1}**. [${track.title}](${
                             track.uri
                         }) | \` ${formatDuration(track.duration)} \``
@@ -159,7 +149,7 @@ export default {
                         value: tracks.slice(0, 10).join('\n')
                     })
 
-                    if (player.queue.size > 10) {
+                    if (player.queue.length > 10) {
                         embed.addFields({
                             name: '以及...',
                             value: `\` ${leftSongs} \` 首其他歌曲在佇列中`

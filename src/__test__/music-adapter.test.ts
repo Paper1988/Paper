@@ -2,6 +2,9 @@ import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import type { Manager } from 'moonlink.js'
 import { MoonlinkAdapter } from '../Systems/Music/adapters/MoonlinkAdapter.js'
+import { MusicManager } from '../Systems/Music/MusicManager.js'
+import type { MusicAdapter } from '../Systems/Music/MusicAdapter.js'
+import type { MusicPlayerSnapshot } from '../Systems/Music/types.js'
 import { MusicSessionManager } from '../Systems/Music/MusicSessionManager.js'
 
 describe('Music migration foundation', () => {
@@ -86,6 +89,33 @@ describe('Music migration foundation', () => {
         emitter.emit('queueAdd', player, [track])
         emitter.emit('trackEnd', player, track, 'finished')
         assert.equal(events, 3)
+    })
+
+    it('shares concurrent player creation and rejects a different voice channel', async () => {
+        let player: MusicPlayerSnapshot | null = null
+        let creates = 0
+        let connects = 0
+        const adapter = {
+            getPlayer: async () => player,
+            createPlayer: async () => {
+                creates++
+                player = {
+                    guildId: 'g',
+                    voiceChannelId: 'v',
+                    connected: false
+                } as MusicPlayerSnapshot
+            },
+            connect: async () => {
+                connects++
+                if (player) player.connected = true
+            }
+        } as unknown as MusicAdapter
+        const music = new MusicManager(adapter, new MusicSessionManager())
+        const options = { guildId: 'g', voiceChannelId: 'v', textChannelId: 't' }
+        await Promise.all([music.getOrCreatePlayer(options), music.getOrCreatePlayer(options)])
+        assert.equal(creates, 1)
+        assert.equal(connects, 1)
+        await assert.rejects(music.getOrCreatePlayer({ ...options, voiceChannelId: 'other' }))
     })
 
     it('cleans every guild session', () => {

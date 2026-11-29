@@ -4,7 +4,7 @@ import emojis from '@/libs/emoji/emoji.js'
 import { Logger } from '@/libs/utils/logger.js'
 import type { MenuType } from '@/typings/component.js'
 import { MessageFlags, type AnySelectMenuInteraction } from 'discord.js'
-import type { Track } from 'moonlink.js'
+import type { MusicTrack } from '@/Systems/Music/types.js'
 
 export default {
     id: 'playlist-add',
@@ -13,7 +13,7 @@ export default {
         const [_, userId, playlistName] = interaction.customId.split(':')
         const selectedSongUrl = interaction.values[0]
 
-        if (!client.moonlink) {
+        if (!client.musicManager) {
             return interaction.reply({
                 content: `${emojis.outage} | 發生未知錯誤`,
                 flags: MessageFlags.Ephemeral
@@ -21,9 +21,9 @@ export default {
         }
 
         try {
-            const result = await client.moonlink.search({
+            const result = await client.musicManager.search({
                 query: selectedSongUrl!,
-                requester: interaction.user
+                requesterId: interaction.user.id
             })
 
             if (!result.tracks.length || !result.tracks[0]) {
@@ -33,7 +33,7 @@ export default {
                 })
             }
 
-            const track = result.tracks[0] as Track
+            const track = result.tracks[0] as MusicTrack
 
             const playlist = await Playlist.findOne({
                 userId,
@@ -51,7 +51,7 @@ export default {
                 title: track.title,
                 url: track.uri,
                 duration: track.duration,
-                thumbnail: track.thumbnail,
+                thumbnail: track.artworkUrl,
                 uploader: {
                     name: track.author || '未知'
                 },

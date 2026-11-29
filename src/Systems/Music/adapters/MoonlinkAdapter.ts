@@ -1,6 +1,7 @@
 import { Manager, Player, Track } from 'moonlink.js'
 import type { MusicAdapter, MusicAdapterEvents } from '@/Systems/Music/MusicAdapter.js'
 import type {
+    MusicDiagnostics,
     MusicLoopMode,
     MusicPlayerOptions,
     MusicPlayerSnapshot,
@@ -30,6 +31,43 @@ export class MoonlinkAdapter implements MusicAdapter {
      * client becomes ready, so there is no separate initialization step here.
      */
     async initialize(): Promise<void> {}
+
+    getDiagnostics(guildId?: string): MusicDiagnostics {
+        const nodes = this.manager.nodes
+        const players = this.manager.players
+        const ready = new Set(nodes.ready.map((node) => node.identifier))
+        const counts = new Map<string, number>()
+        for (const player of players.all) {
+            const id = player.node.identifier
+            counts.set(id, (counts.get(id) ?? 0) + 1)
+        }
+        return {
+            totalNodes: nodes.nodes.size,
+            onlineCount: nodes.onlineNodes.length,
+            readyCount: nodes.ready.length,
+            playerCount: players.size,
+            playingCount: players.playingPlayers.length,
+            guildNode: guildId ? players.get(guildId)?.node.identifier : undefined,
+            nodes: [...nodes.nodes.values()].map((node) => ({
+                identifier: node.identifier,
+                status: ready.has(node.identifier)
+                    ? 'ready'
+                    : node.connected
+                      ? 'connected'
+                      : 'offline',
+                latency: node.latency,
+                localPlayers: counts.get(node.identifier) ?? 0,
+                remotePlayers: node.stats?.players
+            }))
+        }
+    }
+
+    async reloadNodes(): Promise<number> {
+        const identifiers = [...this.manager.nodes.nodes.keys()]
+        for (const identifier of identifiers) this.manager.nodes.remove(identifier)
+        this.manager.nodes.init()
+        return identifiers.length
+    }
 
     async destroy(): Promise<void> {
         try {
@@ -123,8 +161,17 @@ export class MoonlinkAdapter implements MusicAdapter {
         await this.requirePlayer(guildId).stop()
     }
 
-    async skip(guildId: string): Promise<void> {
-        await this.requirePlayer(guildId).skip()
+    async skip(guildId: string, position?: number): Promise<void> {
+        if (!(await this.requirePlayer(guildId).skip(position)))
+            throw new Error('Unable to skip track')
+    }
+
+    async clearQueue(guildId: string): Promise<void> {
+        this.requirePlayer(guildId).queue.clear()
+    }
+
+    async disconnect(guildId: string): Promise<void> {
+        await this.requirePlayer(guildId).disconnect()
     }
 
     async previous(guildId: string): Promise<void> {

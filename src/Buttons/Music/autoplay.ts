@@ -4,7 +4,6 @@ import { deleteMessageAfter, validateVoiceChannel } from '@/Systems/Music.js'
 import emojis from '@/libs/emoji/emoji.js'
 import type { ButtonType } from '@/typings/component.js'
 import { MessageFlags, type ButtonInteraction, type GuildMember } from 'discord.js'
-import type { Player } from 'moonlink.js'
 
 export default {
     id: 'autoplay',
@@ -16,8 +15,9 @@ export default {
 
         if (!(await validateVoiceChannel(interaction, client, VoiceChannel))) return
 
-        const player = client.moonlink?.players.get(interaction.guildId!) as Player
-        if (!player || !player.current) {
+        const music = client.musicManager
+        const player = await music?.getPlayer(interaction.guildId!)
+        if (!music || !player?.currentTrack) {
             return await interaction
                 .editReply({
                     content: `${emojis.warning} | 目前沒有正在播放的音樂!`
@@ -25,19 +25,19 @@ export default {
                 .then(deleteMessageAfter)
         }
 
-        if (player.autoPlay) player.setAutoPlay(true)
-        else player.setAutoPlay(false)
+        const enabled = !player.autoPlay
+        await music.setAutoPlay(player.guildId, enabled)
 
         await MusicDB.findOneAndUpdate(
             { GuildID: guild.id },
-            { autoplayMode: player.autoPlay },
+            { autoplay: enabled },
             { returnDocument: 'after', upsert: true }
         )
 
         return await interaction
             .editReply({
                 content: `<:update:1265562455828987968> | 成功切換自動播放模式: ${
-                    player.autoPlay ? emojis.correct : emojis.xmark
+                    enabled ? emojis.correct : emojis.xmark
                 }`
             })
             .then(deleteMessageAfter)

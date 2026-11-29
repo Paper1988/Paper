@@ -1,4 +1,5 @@
 import type {
+    MusicDiagnostics,
     MusicLoopMode,
     MusicPlayerOptions,
     MusicPlayerSnapshot,
@@ -14,6 +15,8 @@ import type {
  * client, but provider-specific classes must not cross this interface.
  */
 export interface MusicAdapter {
+    getDiagnostics(guildId?: string): MusicDiagnostics
+    reloadNodes(): Promise<number>
     initialize(): Promise<void>
     destroy(): Promise<void>
 
@@ -28,7 +31,9 @@ export interface MusicAdapter {
     pause(guildId: string): Promise<void>
     resume(guildId: string): Promise<void>
     stop(guildId: string): Promise<void>
-    skip(guildId: string): Promise<void>
+    skip(guildId: string, position?: number): Promise<void>
+    clearQueue(guildId: string): Promise<void>
+    disconnect(guildId: string): Promise<void>
     previous(guildId: string): Promise<void>
     seek(guildId: string, positionMs: number): Promise<void>
 

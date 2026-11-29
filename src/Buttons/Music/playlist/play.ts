@@ -5,7 +5,7 @@ import emojis from '@/libs/emoji/emoji.js'
 import { Logger } from '@/libs/utils/logger.js'
 import type { ButtonType } from '@/typings/component.js'
 import { ButtonInteraction, GuildMember, MessageFlags } from 'discord.js'
-import type { Player, Track } from 'moonlink.js'
+import type { MusicTrack } from '@/Systems/Music/types.js'
 
 export default {
     id: 'playlist-play',
@@ -58,37 +58,29 @@ export default {
                 content: `${emojis.discord_loading} | 正在載入播放清單 **${playlistName}** 中的 ${playlist.songs.length} 首歌曲...`
             })
 
-            if (!client.moonlink) {
+            if (!client.musicManager) {
                 return await interaction
                     .editReply({
-                        content: `${emojis.outage} | Moonlink 未初始化，無法播放音樂`
+                        content: `${emojis.outage} | 音樂系統未初始化，無法播放音樂`
                     })
                     .then(deleteMessageAfter)
             }
 
-            const currentPlayer = client.moonlink?.players.get(interaction.guildId!) as Player
-            let player: Player | null = null
+            const music = client.musicManager
+            const player = await music.getOrCreatePlayer({
+                guildId: interaction.guild!.id,
+                voiceChannelId: VoiceChannel.id,
+                textChannelId: interaction.channel!.id
+            })
 
-            !currentPlayer
-                ? (player = client.moonlink!.players.create({
-                      guildId: interaction.guild!.id,
-                      voiceChannelId: VoiceChannel.id,
-                      textChannelId: interaction.channel!.id
-                  }))
-                : (player = currentPlayer)
-
-            if (!player.connected) {
-                player.connect({ selfDeaf: true })
-            }
-
-            const tracks: Track[] = []
+            const tracks: MusicTrack[] = []
             const songUrls = playlist.songs.filter((song) => song.url).map((song) => song.url!)
 
             for (const url of songUrls) {
                 try {
-                    const result = await client.moonlink.search({
+                    const result = await client.musicManager.search({
                         query: url,
-                        requester: interaction.user
+                        requesterId: interaction.user.id
                     })
 
                     if (result.tracks.length > 0 && result.tracks[0]) {
@@ -107,10 +99,11 @@ export default {
                     .then(deleteMessageAfter)
             }
 
-            player.queue.add(tracks)
+            await music.enqueue(player.guildId, tracks)
 
-            if (!player.playing && !player.paused) {
-                await player.play()
+            const latest = await music.getPlayer(player.guildId)
+            if (latest && !latest.playing && !latest.paused) {
+                await music.play(player.guildId)
             }
 
             playlist.plays++

@@ -51,7 +51,8 @@ export default {
             if (!(await validateSearchResult(interaction, result))) return
 
             await addTracksToQueue(music, guild!.id, result)
-            await handlePlayback(music, player, skip)
+            const latest = await music.getPlayer(player.guildId)
+            if (latest) await handlePlayback(music, latest, skip)
 
             await interaction.deleteReply().catch(() => {})
 
@@ -73,26 +74,7 @@ async function getOrCreatePlayer(
     voiceChannelId: string,
     textChannelId: string
 ): Promise<MusicPlayerSnapshot> {
-    let player = await music.getPlayer(guildId)
-
-    if (!player) {
-        await music.createPlayer({
-            guildId,
-            voiceChannelId,
-            textChannelId
-        })
-        player = await music.getPlayer(guildId)
-    }
-
-    if (!player) throw new Error(`Failed to create music player for guild ${guildId}`)
-
-    if (!player.connected) {
-        await music.connect(guildId, true)
-        player = await music.getPlayer(guildId)
-    }
-
-    if (!player) throw new Error(`Music player disappeared for guild ${guildId}`)
-    return player
+    return music.getOrCreatePlayer({ guildId, voiceChannelId, textChannelId })
 }
 
 /**

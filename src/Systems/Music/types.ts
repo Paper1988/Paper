@@ -54,3 +54,19 @@ export interface MusicPlayerSnapshot {
     loop: MusicLoopMode
     autoPlay: boolean
 }
+
+export interface MusicDiagnostics {
+    totalNodes: number
+    onlineCount: number
+    readyCount: number
+    playerCount: number
+    playingCount: number
+    guildNode?: string
+    nodes: Array<{
+        identifier: string
+        status: 'ready' | 'connected' | 'offline'
+        latency: number
+        localPlayers: number
+        remotePlayers?: number
+    }>
+}

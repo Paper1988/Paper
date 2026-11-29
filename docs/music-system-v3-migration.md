@@ -67,7 +67,7 @@ must remain inside their adapter.
 - [x] Route node lifecycle subscriptions and controller player lookup through MusicManager
 - [x] Migrate the `/music play` command to MusicManager
 - [x] Migrate controller, renderer, state and utility helpers to normalized types
-- [ ] Migrate remaining command and component consumers to MusicManager
+- [x] Migrate remaining command and component consumers to MusicManager
 - [ ] Add the lavalink-client / NodeLink adapter
 
 ## State ownership
@@ -93,5 +93,5 @@ session is removed when the player is destroyed or auto-leaves.
 - [ ] Voice connection and reconnect behavior is verified
 - [ ] Queue and loop behavior matches current production behavior
 - [ ] Progress UI and message cleanup are verified
-- [ ] API and developer node diagnostics are migrated
+- [x] API and developer node diagnostics are migrated
 - [ ] No provider-specific imports remain outside adapter implementations

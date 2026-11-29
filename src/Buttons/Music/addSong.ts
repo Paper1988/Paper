@@ -11,7 +11,6 @@ import {
     TextInputBuilder,
     TextInputStyle
 } from 'discord.js'
-import type { Player } from 'moonlink.js'
 
 export default {
     id: 'addSong',
@@ -21,8 +20,9 @@ export default {
 
         if (!(await validateVoiceChannel(interaction, client, VoiceChannel))) return
 
-        const player = client.moonlink?.players.get(interaction.guildId!) as Player
-        if (!player || !player.current) {
+        const music = client.musicManager
+        const player = await music?.getPlayer(interaction.guildId!)
+        if (!music || !player?.currentTrack) {
             return await interaction
                 .reply({
                     content: `${emojis.warning} | 目前沒有正在播放的音樂!`,

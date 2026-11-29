@@ -23,7 +23,6 @@ export class PaperClient extends Client {
     contextMenus = new Collection<string, any>()
     private errorWebhook: WebhookClient | null = null
     private apiServer: ApiServer | null = null
-    moonlink?: Manager
     private musicAdapter?: MusicAdapter
     musicManager?: MusicManager
     readonly musicSessions = new MusicSessionManager()
@@ -50,7 +49,7 @@ export class PaperClient extends Client {
         }
 
         try {
-            this.moonlink = new Manager({
+            const moonlink = new Manager({
                 nodes: [
                     {
                         host: process.env.NODELINK_HOST!,
@@ -81,14 +80,15 @@ export class PaperClient extends Client {
                 }
             })
 
-            this.moonlink.use(new Connectors.DiscordJs(), this)
-            this.musicAdapter = new MoonlinkAdapter(this.moonlink)
+            moonlink.use(new Connectors.DiscordJs(), this)
+            this.musicAdapter = new MoonlinkAdapter(moonlink)
             this.musicManager = new MusicManager(this.musicAdapter, this.musicSessions)
 
             Logger.info('Moonlink Manager 已初始化')
         } catch (error) {
             Logger.error('初始化 Moonlink Manager 失敗:', error)
-            this.moonlink = undefined
+            this.musicManager = undefined
+            this.musicAdapter = undefined
         }
     }
 

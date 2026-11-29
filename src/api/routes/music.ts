@@ -10,18 +10,14 @@ export function registerMusicRoutes(fastify: FastifyInstance, client: PaperClien
         timeWindow: '1 minute'
     }
 
-    const getPlayer = (guildId: string) => {
-        const player = client.moonlink?.players.get(guildId)
-        if (!player) return null
-        return player
-    }
+    const getPlayer = (guildId: string) => client.musicManager?.getPlayer(guildId)
 
     fastify.get<MusicParams>('/api/guilds/:guildId/music/queue', {
         config: { rateLimit: musicRouteRateLimit },
         handler: async (request, reply) => {
             const { guildId } = request.params
             if (!(await authorizeGuildManager(client, request, reply, guildId))) return
-            const player = getPlayer(guildId)
+            const player = await getPlayer(guildId)
 
             if (!player || !player.playing) {
                 return reply.send({ playing: false, tracks: [] })
@@ -33,20 +29,20 @@ export function registerMusicRoutes(fastify: FastifyInstance, client: PaperClien
                 repeatMode: player.loop,
                 volume: player.volume,
                 currentTrack: {
-                    title: player.current?.title,
-                    url: player.current?.uri,
-                    duration: player.current?.duration,
-                    thumbnail: player.current?.thumbnail,
-                    author: player.current?.author,
-                    requestedBy: player.current?.requester?.id
+                    title: player.currentTrack?.title,
+                    url: player.currentTrack?.uri,
+                    duration: player.currentTrack?.duration,
+                    thumbnail: player.currentTrack?.artworkUrl,
+                    author: player.currentTrack?.author,
+                    requestedBy: player.currentTrack?.requesterId
                 },
-                tracks: player.queue.tracks.map((track: any) => ({
+                tracks: player.queue.map((track) => ({
                     title: track.title,
-                    url: track.url,
+                    url: track.uri,
                     duration: track.duration,
-                    thumbnail: track.thumbnail,
+                    thumbnail: track.artworkUrl,
                     author: track.author,
-                    requestedBy: track.requestedBy?.id
+                    requestedBy: track.requesterId
                 }))
             })
         }
@@ -57,13 +53,13 @@ export function registerMusicRoutes(fastify: FastifyInstance, client: PaperClien
         handler: async (request, reply) => {
             const { guildId } = request.params
             if (!(await authorizeGuildManager(client, request, reply, guildId))) return
-            const player = getPlayer(guildId)
+            const player = await getPlayer(guildId)
 
             if (!player || !player.playing) {
                 return reply.code(400).send({ message: '目前沒有在播放音樂' })
             }
 
-            await player.skip()
+            await client.musicManager!.skip(guildId)
             reply.send({ ok: true })
         }
     })
@@ -73,7 +69,7 @@ export function registerMusicRoutes(fastify: FastifyInstance, client: PaperClien
         handler: async (request, reply) => {
             const { guildId } = request.params
             if (!(await authorizeGuildManager(client, request, reply, guildId))) return
-            const player = getPlayer(guildId)
+            const player = await getPlayer(guildId)
 
             if (!player || !player.playing) {
                 return reply.code(400).send({ message: '目前沒有在播放音樂' })
@@ -83,7 +79,7 @@ export function registerMusicRoutes(fastify: FastifyInstance, client: PaperClien
                 return reply.code(400).send({ message: '音樂已經是暫停狀態' })
             }
 
-            await player.pause()
+            await client.musicManager!.pause(guildId)
             reply.send({ ok: true })
         }
     })
@@ -93,7 +89,7 @@ export function registerMusicRoutes(fastify: FastifyInstance, client: PaperClien
         handler: async (request, reply) => {
             const { guildId } = request.params
             if (!(await authorizeGuildManager(client, request, reply, guildId))) return
-            const player = getPlayer(guildId)
+            const player = await getPlayer(guildId)
 
             if (!player || !player.playing) {
                 return reply.code(400).send({ message: '目前沒有在播放音樂' })
@@ -103,7 +99,7 @@ export function registerMusicRoutes(fastify: FastifyInstance, client: PaperClien
                 return reply.code(400).send({ message: '音樂沒有在暫停狀態' })
             }
 
-            await player.resume()
+            await client.musicManager!.resume(guildId)
             reply.send({ ok: true })
         }
     })
@@ -113,13 +109,13 @@ export function registerMusicRoutes(fastify: FastifyInstance, client: PaperClien
         handler: async (request, reply) => {
             const { guildId } = request.params
             if (!(await authorizeGuildManager(client, request, reply, guildId))) return
-            const player = getPlayer(guildId)
+            const player = await getPlayer(guildId)
 
             if (!player) {
                 return reply.code(400).send({ message: '目前沒有在播放音樂' })
             }
 
-            player.destroy()
+            await client.musicManager!.destroyPlayer(guildId)
             reply.send({ ok: true })
         }
     })

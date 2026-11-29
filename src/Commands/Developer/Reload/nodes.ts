@@ -5,7 +5,7 @@ import { ChatInputCommandInteraction, MessageFlags } from 'discord.js'
 export default {
     subCommand: 'reload.nodes',
     async execute(interaction: ChatInputCommandInteraction, client: PaperClient) {
-        if (!client.moonlink) {
+        if (!client.musicManager) {
             await interaction.reply({
                 content: '<:error:1265560254708711467> | 音樂節點未啟用!',
                 flags: MessageFlags.Ephemeral
@@ -15,15 +15,10 @@ export default {
 
         await interaction.deferReply({ flags: MessageFlags.Ephemeral })
 
-        const identifiers = [...client.moonlink.nodes.nodes.keys()]
-        for (const identifier of identifiers) {
-            client.moonlink.nodes.remove(identifier)
-        }
-
-        client.moonlink.nodes.init()
+        const count = await client.musicManager.reloadNodes()
 
         await interaction.editReply({
-            content: `<:correct:1265560254708711467> | 已重新連線 ${identifiers.length} 個節點!`
+            content: `<:correct:1265560254708711467> | 已重新連線 ${count} 個節點!`
         })
     }
 } as SubCommandType

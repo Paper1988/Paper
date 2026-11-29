@@ -11,7 +11,6 @@ import {
     GuildMember
 } from 'discord.js'
 import Genius from 'genius-lyrics'
-import type { Player } from 'moonlink.js'
 
 export default {
     id: 'lyrics',
@@ -23,8 +22,9 @@ export default {
 
         if (!(await validateVoiceChannel(interaction, client, VoiceChannel))) return
 
-        const player = client.moonlink?.players.get(interaction.guildId!) as Player
-        if (!player || !player.current) {
+        const music = client.musicManager
+        const player = await music?.getPlayer(interaction.guildId!)
+        if (!music || !player?.currentTrack) {
             return await interaction
                 .editReply({
                     content: `${emojis.warning} | 目前沒有正在播放的音樂!`
@@ -34,7 +34,7 @@ export default {
 
         const Client = new Genius.Client()
         await Client.songs
-            .search(player.current?.title ?? '')
+            .search(player.currentTrack?.title ?? '')
             .then(async (songs) => {
                 const song = songs[0]!
 
@@ -42,10 +42,10 @@ export default {
 
                 const Embed = new EmbedBuilder()
                     .setURL(song.url)
-                    .setTitle(player.current?.title ?? '')
-                    .setAuthor({ name: player.current?.author ?? '未知歌手' })
+                    .setTitle(player.currentTrack?.title ?? '')
+                    .setAuthor({ name: player.currentTrack?.author ?? '未知歌手' })
                     .setDescription(lyrics)
-                    .setImage(player.current?.thumbnail as string | null)
+                    .setImage(player.currentTrack?.artworkUrl ?? null)
                     .setFooter({
                         text: '資料來源: Genius Lyrics',
                         iconURL:
@@ -70,7 +70,7 @@ export default {
                             new EmbedBuilder()
                                 .setColor('Red')
                                 .setDescription(
-                                    `<:loadingerror:1268935312751595622> | 找不到 \`${player.current?.title}\` 的歌詞!`
+                                    `<:loadingerror:1268935312751595622> | 找不到 \`${player.currentTrack?.title}\` 的歌詞!`
                                 )
                                 .setFooter({
                                     text: '歌詞資料來源: Genius Lyrics',

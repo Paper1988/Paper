@@ -8,7 +8,6 @@ import {
 import emojis from '@/libs/emoji/emoji.js'
 import type { ButtonType } from '@/typings/component.js'
 import type { ButtonInteraction, GuildMember } from 'discord.js'
-import type { Player } from 'moonlink.js'
 
 export default {
     id: 'stop',
@@ -19,8 +18,9 @@ export default {
 
         if (!(await validateVoiceChannel(interaction, client, VoiceChannel))) return
 
-        const player = client.moonlink?.players.get(interaction.guildId!) as Player
-        if (!player || !player.current) {
+        const music = client.musicManager
+        const player = await music?.getPlayer(interaction.guildId!)
+        if (!music || !player?.currentTrack) {
             return await interaction
                 .editReply({
                     content: `${emojis.warning} | 目前沒有正在播放的音樂!`
@@ -31,8 +31,8 @@ export default {
         await updateMusicPlayerStatus(player, client, true)
         clearPlayer(player, client)
 
-        player.stop()
-        player.queue.clear()
+        await music.stop(player.guildId)
+        await music.clearQueue(player.guildId)
 
         return await interaction
             .editReply({
