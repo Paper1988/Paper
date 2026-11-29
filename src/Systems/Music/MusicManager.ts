@@ -25,8 +25,12 @@ export class MusicManager {
         return this.adapter.initialize()
     }
 
-    destroy(): Promise<void> {
-        return this.adapter.destroy()
+    async destroy(): Promise<void> {
+        try {
+            await this.adapter.destroy()
+        } finally {
+            this.sessions.cleanupAll()
+        }
     }
 
     search(query: MusicSearchQuery): Promise<MusicSearchResult> {

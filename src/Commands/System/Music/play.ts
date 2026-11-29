@@ -38,12 +38,7 @@ export default {
             const music = client.musicManager
             if (!music) throw new Error('Music manager is not initialized')
 
-            const player = await getOrCreatePlayer(
-                music,
-                guild!.id,
-                voiceChannel!.id,
-                channel!.id
-            )
+            const player = await getOrCreatePlayer(music, guild!.id, voiceChannel!.id, channel!.id)
 
             const actualSearchValue = await resolveSearchQuery(interaction, search)
             if (!actualSearchValue) return
@@ -163,17 +158,17 @@ async function validateSearchResult(
     interaction: ChatInputCommandInteraction,
     result: Awaited<ReturnType<MusicManager['search']>>
 ): Promise<boolean> {
-    if (result.loadType === 'empty' || result.tracks.length === 0) {
-        await interaction
-            .editReply({ content: `${emojis.warning} | 找不到相關的歌曲` })
-            .then(deleteMessageAfter)
-        return false
-    }
-
     if (result.loadType === 'error' || result.error) {
         Logger.error('搜尋發生錯誤:', result.error?.message ?? 'Unknown error')
         await interaction
             .editReply({ content: `${emojis.outage} | 發生未知錯誤，請稍後再試!` })
+            .then(deleteMessageAfter)
+        return false
+    }
+
+    if (result.loadType === 'empty' || result.tracks.length === 0) {
+        await interaction
+            .editReply({ content: `${emojis.warning} | 找不到相關的歌曲` })
             .then(deleteMessageAfter)
         return false
     }
@@ -189,8 +184,7 @@ async function addTracksToQueue(
     guildId: string,
     result: Awaited<ReturnType<MusicManager['search']>>
 ): Promise<void> {
-    const tracks =
-        result.loadType === 'playlist' ? result.tracks : result.tracks.slice(0, 1)
+    const tracks = result.loadType === 'playlist' ? result.tracks : result.tracks.slice(0, 1)
 
     if (tracks.length > 0) await music.enqueue(guildId, tracks)
 }

@@ -58,6 +58,10 @@ export class MusicSessionManager {
         session.queueEndTimeout = undefined
     }
 
+    cleanupAll(): void {
+        for (const guildId of this.sessions.keys()) this.cleanup(guildId)
+    }
+
     cleanup(guildId: string): void {
         this.clearProgressUpdater(guildId)
         this.clearQueueEndTimeout(guildId)

@@ -29,7 +29,7 @@ export default {
         }
 
         await updateMusicPlayerStatus(player, client, true)
-        clearPlayer(player)
+        clearPlayer(player, client)
 
         player.stop()
         player.queue.clear()

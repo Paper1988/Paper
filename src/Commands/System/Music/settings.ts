@@ -52,7 +52,7 @@ export default {
                 await player.stop()
                 await updateMusicPlayerStatus(player, client, true)
                 player.queue.clear()
-                clearPlayer(player)
+                clearPlayer(player, client)
                 await player.disconnect()
 
                 return interaction.reply({

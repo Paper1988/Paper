@@ -32,17 +32,17 @@ export function registerMoonlinkEvents(client: PaperClient): void {
             }
         })
     )
-    client.moonlink.on('nodeReady', (node, stats) => {
-        console.info(`Node ${node.identifier} is ready`, stats)
+    client.musicManager.on('nodeReady', ({ identifier, stats }) => {
+        console.info(`Node ${identifier} is ready`, stats)
     })
-    client.moonlink.on('nodeReconnect', (node) => {
+    client.musicManager.on('nodeReconnect', ({ identifier, attempt, delay }) => {
         console.info(`[NODE] Reconnection attempt:`, {
-            identifier: node.identifier,
-            attempt: node.retryAmount,
-            delay: node.retryDelay
+            identifier,
+            attempt,
+            delay
         })
     })
-    client.moonlink.on('nodeDestroy', (identifier) => {
+    client.musicManager.on('nodeDestroy', ({ identifier }) => {
         console.info(`[NODE] Destroyed:`, {
             identifier: identifier,
             timestamp: new Date().toISOString()
@@ -57,8 +57,7 @@ export function registerMoonlinkEvents(client: PaperClient): void {
             player.setVolume(db.volume)
             player.setLoop(db.repeatMode)
             const textChannel = client.channels.cache.get(player.textChannelId) as
-                | TextChannel
-                | undefined
+                TextChannel | undefined
             const status = MusicRenderer.buildPlayerStatus(player, client, track)
             if (textChannel && textChannel.isTextBased() && 'send' in textChannel) {
                 const controllerMessageId = MusicStateManager.getControllerMessageId(client, player)
@@ -152,7 +151,9 @@ export function registerMoonlinkEvents(client: PaperClient): void {
     })
 
     client.moonlink.on('queueAdd', async (player, tracks) => {
-        const oldMessage = client.musicSessions.getControllerMessageId(player.guildId) as Message['id']
+        const oldMessage = client.musicSessions.getControllerMessageId(
+            player.guildId
+        ) as Message['id']
 
         try {
             const track = (tracks[0] as Track) || (tracks as Track)
@@ -203,10 +204,10 @@ export function registerMoonlinkEvents(client: PaperClient): void {
         }
     })
 
-    client.moonlink.on('playerDestroy', async (player) => {
+    client.musicManager.on('playerDestroy', ({ guildId }) => {
         try {
-            Logger.info(`播放器被銷毀: ${player.guildId}`)
-            client.musicSessions.cleanup(player.guildId)
+            Logger.info(`播放器被銷毀: ${guildId}`)
+            client.musicSessions.cleanup(guildId)
         } catch (error) {
             Logger.error('處理 playerDestroy 事件時發生錯誤:', error)
         }
@@ -227,11 +228,11 @@ export function registerMoonlinkEvents(client: PaperClient): void {
     })
 
     /** ----- Auto Leave Event ----- */
-    client.moonlink.on('autoLeaved', async (player) => {
+    client.musicManager.on('autoLeave', ({ guildId }) => {
         try {
-            Logger.info(`[AutoLeave] Player in guild ${player.guildId} has auto-left.`)
+            Logger.info(`[AutoLeave] Player in guild ${guildId} has auto-left.`)
 
-            client.musicSessions.cleanup(player.guildId)
+            client.musicSessions.cleanup(guildId)
         } catch (error) {
             Logger.error('處理 autoLeaved 事件時發生錯誤:', error)
         }

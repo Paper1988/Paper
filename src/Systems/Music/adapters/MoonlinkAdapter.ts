@@ -32,7 +32,16 @@ export class MoonlinkAdapter implements MusicAdapter {
     async initialize(): Promise<void> {}
 
     async destroy(): Promise<void> {
-        await this.manager.players.destroyAll()
+        try {
+            await this.manager.players.destroyAll()
+        } finally {
+            for (const [event, listeners] of this.listeners) {
+                for (const wrapped of listeners.values()) {
+                    this.eventEmitter.off(this.toMoonlinkEvent(event), wrapped)
+                }
+            }
+            this.listeners.clear()
+        }
     }
 
     async search(query: MusicSearchQuery): Promise<MusicSearchResult> {
@@ -43,7 +52,7 @@ export class MoonlinkAdapter implements MusicAdapter {
 
         return {
             loadType: result.loadType,
-            tracks: result.tracks.map((track) => this.toMusicTrack(track)),
+            tracks: result.tracks.map((track) => this.toMusicTrack(track, query.requesterId)),
             playlistName: result.playlistName,
             error: result.exception
                 ? new Error(result.exception.message ?? 'Music search failed')
@@ -146,8 +155,9 @@ export class MoonlinkAdapter implements MusicAdapter {
         event: K,
         listener: (payload: MusicAdapterEvents[K]) => void
     ): void {
-        const wrapped = this.createEventListener(event, listener)
         const eventListeners = this.listeners.get(event) ?? new Map()
+        if (eventListeners.has(listener)) return
+        const wrapped = this.createEventListener(event, listener)
         eventListeners.set(listener, wrapped)
         this.listeners.set(event, eventListeners)
         this.eventEmitter.on(this.toMoonlinkEvent(event), wrapped)
@@ -179,7 +189,13 @@ export class MoonlinkAdapter implements MusicAdapter {
         return player
     }
 
-    private toMusicTrack(track: Track): MusicTrack {
+    private toMusicTrack(track: Track, requesterId?: string): MusicTrack {
+        const requester = 'requester' in track ? track.requester : undefined
+        const userData = 'userData' in track ? track.userData : undefined
+        const storedRequester =
+            userData && typeof userData === 'object' && 'requester' in userData
+                ? userData.requester
+                : undefined
         return {
             identifier: track.identifier,
             encoded: track.encoded,
@@ -191,19 +207,18 @@ export class MoonlinkAdapter implements MusicAdapter {
             sourceName: track.sourceName,
             isStream: track.isStream,
             requesterId:
-                typeof track.requester === 'string'
-                    ? track.requester
-                    : undefined
+                requesterId ??
+                (typeof requester === 'string'
+                    ? requester
+                    : typeof storedRequester === 'string'
+                      ? storedRequester
+                      : undefined)
         }
     }
 
     private fromMusicTrack(track: MusicTrack): Track {
         const decoded = this.manager.decodeTrack(track.encoded)
-        const moonlinkTrack = new Track(decoded)
-
-        if (track.requesterId) moonlinkTrack.setRequester(track.requesterId)
-
-        return moonlinkTrack
+        return new Track(decoded, track.requesterId)
     }
 
     private toMoonlinkEvent(event: keyof MusicAdapterEvents): string {
@@ -213,6 +228,10 @@ export class MoonlinkAdapter implements MusicAdapter {
             trackError: 'trackException',
             queueEnd: 'queueEnd',
             playerDestroy: 'playerDestroy',
+            autoLeave: 'autoLeaved',
+            nodeReady: 'nodeReady',
+            nodeReconnect: 'nodeReconnect',
+            nodeDestroy: 'nodeDestroy',
             nodeConnect: 'nodeConnected',
             nodeDisconnect: 'nodeDisconnect',
             nodeError: 'nodeError'
@@ -255,6 +274,25 @@ export class MoonlinkAdapter implements MusicAdapter {
                         guildId: first.guildId,
                         reason: second
                     } as MusicAdapterEvents[K])
+                    break
+                case 'autoLeave':
+                    listener({ guildId: first.guildId } as MusicAdapterEvents[K])
+                    break
+                case 'nodeReady':
+                    listener({
+                        identifier: first.identifier,
+                        stats: second
+                    } as MusicAdapterEvents[K])
+                    break
+                case 'nodeReconnect':
+                    listener({
+                        identifier: first.identifier,
+                        attempt: first.retryAmount,
+                        delay: first.retryDelay
+                    } as MusicAdapterEvents[K])
+                    break
+                case 'nodeDestroy':
+                    listener({ identifier: first } as MusicAdapterEvents[K])
                     break
                 case 'nodeConnect':
                     listener({ identifier: first.identifier } as MusicAdapterEvents[K])

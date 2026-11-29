@@ -54,6 +54,10 @@ export interface MusicAdapterEvents {
     trackError: { guildId: string; track?: MusicTrack; error: Error }
     queueEnd: { guildId: string }
     playerDestroy: { guildId: string; reason?: string }
+    autoLeave: { guildId: string }
+    nodeReady: { identifier: string; stats: unknown }
+    nodeReconnect: { identifier: string; attempt: number; delay: number }
+    nodeDestroy: { identifier: string }
     nodeConnect: { identifier: string }
     nodeDisconnect: { identifier: string; reason?: string }
     nodeError: { identifier: string; error: Error }
