@@ -1,6 +1,6 @@
 import Playlist from '@/Structures/Schemas/Playlist.js'
 import { PaperClient } from '@/Structures/classes/PaperClient.js'
-import { deleteMessageAfter, validateVoiceChannel } from '@/Systems/Music.js'
+import { MusicDbFetch, deleteMessageAfter, validateVoiceChannel } from '@/Systems/Music.js'
 import emojis from '@/libs/emoji/emoji.js'
 import { Logger } from '@/libs/utils/logger.js'
 import type { ButtonType } from '@/typings/component.js'
@@ -67,10 +67,14 @@ export default {
             }
 
             const music = client.musicManager
+            const settings = await MusicDbFetch(interaction.guild!.id)
             const player = await music.getOrCreatePlayer({
                 guildId: interaction.guild!.id,
                 voiceChannelId: VoiceChannel.id,
-                textChannelId: interaction.channel!.id
+                textChannelId: interaction.channel!.id,
+                volume: settings.volume,
+                loop: settings.repeatMode,
+                autoPlay: settings.autoplay
             })
 
             const tracks: MusicTrack[] = []

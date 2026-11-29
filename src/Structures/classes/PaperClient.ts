@@ -8,6 +8,7 @@ import type { EventExecute } from '@/typings/event.js'
 import type { ClientOptions } from 'discord.js'
 import { Client, Collection, WebhookClient } from 'discord.js'
 import { Connectors, Manager } from 'moonlink.js'
+import { LavalinkClientAdapter } from '@/Systems/Music/adapters/LavalinkClientAdapter.js'
 import { MoonlinkAdapter } from '@/Systems/Music/adapters/MoonlinkAdapter.js'
 import type { MusicAdapter } from '@/Systems/Music/MusicAdapter.js'
 import { MusicSessionManager } from '@/Systems/Music/MusicSessionManager.js'
@@ -49,6 +50,16 @@ export class PaperClient extends Client {
         }
 
         try {
+            if (process.env.MUSIC_PROVIDER === 'lavalink-client') {
+                this.musicAdapter = new LavalinkClientAdapter(this, {
+                    host: process.env.NODELINK_HOST!,
+                    port: Number(process.env.NODELINK_PORT!),
+                    password: process.env.NODELINK_PASSWORD!,
+                    secure: true
+                })
+                this.musicManager = new MusicManager(this.musicAdapter, this.musicSessions)
+                return
+            }
             const moonlink = new Manager({
                 nodes: [
                     {

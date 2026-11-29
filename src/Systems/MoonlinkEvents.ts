@@ -176,9 +176,10 @@ export function registerMoonlinkEvents(client: PaperClient): void {
         }
     })
 
-    music.on('queueEnd', async ({ player }) => {
+    music.on('queueEnd', async ({ player, track }) => {
         try {
             MusicController.stopProgressUpdater(player, client)
+            if (track) await MusicController.renderStatus(player, client, true, track)
             MusicController.clearPlayer(player, client)
 
             MusicController.scheduleAutoLeave(player, client)
@@ -187,13 +188,13 @@ export function registerMoonlinkEvents(client: PaperClient): void {
         }
     })
 
-    music.on('trackError', async ({ player, track, error }) => {
+    music.on('trackError', async ({ player, track, error, providerHandlesRecovery }) => {
         try {
             Logger.error('Track 播放發生異常:', error.stack)
             MusicUtils.handleMusicError(error, client, player, '播放歌曲時發生錯誤')
             const msg = `${emojis.outage} | 播放 [${track?.title ?? '未知歌曲'}] 時發生錯誤，已自動跳過`
             await MusicUtils.sendQueueMessage(player, client, msg, 'Red')
-            await music.skip(player.guildId)
+            if (!providerHandlesRecovery) await music.skip(player.guildId)
         } catch (err) {
             Logger.error('處理 trackException 事件時發生錯誤:', err)
         }

@@ -68,7 +68,7 @@ must remain inside their adapter.
 - [x] Migrate the `/music play` command to MusicManager
 - [x] Migrate controller, renderer, state and utility helpers to normalized types
 - [x] Migrate remaining command and component consumers to MusicManager
-- [ ] Add the lavalink-client / NodeLink adapter
+- [x] Add the lavalink-client / NodeLink adapter (opt-in, pending live parity tests)
 
 ## State ownership
 
@@ -95,3 +95,17 @@ session is removed when the player is destroyed or auto-leaves.
 - [ ] Progress UI and message cleanup are verified
 - [x] API and developer node diagnostics are migrated
 - [ ] No provider-specific imports remain outside adapter implementations
+
+
+## Provider switch (staging only)
+
+The new adapter uses pinned `lavalink-client@2.11.2` and explicitly selects
+`NodeType.NodeLink` (upstream documents NodeLink v3 support). Keep the
+existing NODELINK_HOST, NODELINK_PORT and NODELINK_PASSWORD configuration.
+Set `MUSIC_PROVIDER=lavalink-client` in a separate test bot environment;
+unset it or set `moonlink` to revert. Do not run two providers on the same
+Discord bot instance. Live Discord voice handshake, NodeLink version,
+source/recommendation parity, queue controls, reconnect and auto-leave
+must pass before switching the production default or removing Moonlink.
+
+No live endpoint or Discord credentials were used during development.

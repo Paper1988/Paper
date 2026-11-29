@@ -1,5 +1,6 @@
 import type { PaperClient } from '@/Structures/classes/PaperClient.js'
 import { deleteMessageAfter, validateVoiceChannel } from '@/Systems/Music.js'
+import MusicRepository from '@/Systems/Music/MusicRepository.js'
 import type { MusicManager } from '@/Systems/Music/MusicManager.js'
 import type { MusicPlayerSnapshot } from '@/Systems/Music/types.js'
 import emojis from '@/libs/emoji/emoji.js'
@@ -74,7 +75,15 @@ async function getOrCreatePlayer(
     voiceChannelId: string,
     textChannelId: string
 ): Promise<MusicPlayerSnapshot> {
-    return music.getOrCreatePlayer({ guildId, voiceChannelId, textChannelId })
+    const settings = await MusicRepository.fetchGuildSettings(guildId)
+    return music.getOrCreatePlayer({
+        guildId,
+        voiceChannelId,
+        textChannelId,
+        volume: settings.volume,
+        loop: settings.repeatMode,
+        autoPlay: settings.autoplay
+    })
 }
 
 /**

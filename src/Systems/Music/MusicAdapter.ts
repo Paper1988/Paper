@@ -56,8 +56,14 @@ export interface MusicAdapter {
 export interface MusicAdapterEvents {
     trackStart: { player: MusicPlayerSnapshot; guildId: string; track: MusicTrack }
     trackEnd: { player: MusicPlayerSnapshot; guildId: string; track: MusicTrack; reason?: string }
-    trackError: { player: MusicPlayerSnapshot; guildId: string; track?: MusicTrack; error: Error }
-    queueEnd: { player: MusicPlayerSnapshot; guildId: string }
+    trackError: {
+        player: MusicPlayerSnapshot
+        guildId: string
+        track?: MusicTrack
+        error: Error
+        providerHandlesRecovery?: boolean
+    }
+    queueEnd: { player: MusicPlayerSnapshot; guildId: string; track?: MusicTrack }
     playerDestroy: { guildId: string; reason?: string }
     queueAdd: { player: MusicPlayerSnapshot; tracks: MusicTrack[] }
     playerPlay: { guildId: string }
