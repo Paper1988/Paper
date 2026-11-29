@@ -9,7 +9,7 @@ import {
     TextChannel,
     type VoiceBasedChannel
 } from 'discord.js'
-import { Player, Track } from 'moonlink.js'
+import type { MusicPlayerSnapshot, MusicTrack } from './types.js'
 
 // ==================== MusicController ====================
 
@@ -19,7 +19,7 @@ export class MusicController {
     /**
      * 清除播放器狀態並停止進度條 interval
      */
-    static clearPlayer(player: Player, client: PaperClient): void {
+    static clearPlayer(player: Pick<MusicPlayerSnapshot, 'guildId'>, client: PaperClient): void {
         MusicController.resetPlayer(player, client)
         client.musicSessions.clearProgressUpdater(player.guildId)
     }
@@ -27,32 +27,47 @@ export class MusicController {
     /**
      * 重置播放器的訊息 ID 記錄
      */
-    static resetPlayer(player: Player, client: PaperClient): void {
+    static resetPlayer(player: Pick<MusicPlayerSnapshot, 'guildId'>, client: PaperClient): void {
         client.musicSessions.setControllerMessageId(player.guildId, undefined)
     }
 
     /**
      * 啟動進度條自動更新 interval
      */
-    static startProgressUpdater(player: Player, client: PaperClient): void {
+    static startProgressUpdater(player: MusicPlayerSnapshot, client: PaperClient): void {
         // 清除舊的 interval（如果存在）
         client.musicSessions.clearProgressUpdater(player.guildId)
-        if (!player.current) return
+        if (!player.currentTrack) return
 
-        const interval = setInterval(
-            () => {
-                if (!player.playing || player.paused) return
-                MusicController.updatePlayerStatus(player, client).catch(console.error)
-            },
-            getInterval(player.current ?? ({ isStream: false } as Track))
-        )
+        let updating = false
+        const interval = setInterval(async () => {
+            if (updating) return
+            updating = true
+            try {
+                const latest = await client.musicManager?.getPlayer(player.guildId)
+                if (
+                    !latest?.playing ||
+                    latest.paused ||
+                    client.musicSessions.get(player.guildId).progressUpdater !== interval
+                )
+                    return
+                await MusicController.renderStatus(latest, client)
+            } catch (error) {
+                console.error(error)
+            } finally {
+                updating = false
+            }
+        }, getInterval(player.currentTrack))
         client.musicSessions.setProgressUpdater(player.guildId, interval)
     }
 
     /**
      * 停止進度條更新 interval
      */
-    static stopProgressUpdater(player: Player, client: PaperClient): void {
+    static stopProgressUpdater(
+        player: Pick<MusicPlayerSnapshot, 'guildId'>,
+        client: PaperClient
+    ): void {
         client.musicSessions.clearProgressUpdater(player.guildId)
     }
 
@@ -60,25 +75,33 @@ export class MusicController {
      * 更新音樂播放器控制訊息至最新狀態
      */
     static async updatePlayerStatus(
-        player: Player,
+        player: Pick<MusicPlayerSnapshot, 'guildId'>,
         client: PaperClient,
         completed?: boolean
+    ): Promise<void> {
+        const snapshot = await client.musicManager?.getPlayer(player.guildId)
+        if (snapshot) await MusicController.renderStatus(snapshot, client, completed)
+    }
+
+    static async renderStatus(
+        player: MusicPlayerSnapshot,
+        client: PaperClient,
+        completed = false,
+        track: MusicTrack | null = player.currentTrack
     ): Promise<void> {
         if (!player.textChannelId) return
 
         const musicControllerMsgId = client.musicSessions.getControllerMessageId(player.guildId)
         if (!musicControllerMsgId) return
 
-        const msg = (
-            client.channels.cache.get(player.textChannelId) as TextChannel
-        ).messages.cache.get(musicControllerMsgId)
+        const channel = client.channels.cache.get(player.textChannelId) as TextChannel | undefined
+        const msg = channel?.messages.cache.get(musicControllerMsgId)
 
         if (!msg) {
             client.musicSessions.setControllerMessageId(player.guildId, undefined)
             return
         }
 
-        const track = player.current
         if (!track) {
             MusicController.clearPlayer(player, client)
             return
@@ -137,7 +160,7 @@ export class MusicController {
         return true
     }
 
-    static scheduleAutoLeave(player: Player, client: PaperClient): void {
+    static scheduleAutoLeave(player: MusicPlayerSnapshot, client: PaperClient): void {
         const textChannelId = player.textChannelId
 
         MusicUtils.sendQueueMessage(
@@ -149,8 +172,9 @@ export class MusicController {
 
         const timeout = setTimeout(async () => {
             try {
-                if (!player.playing && player.queue.size === 0) {
-                    player.destroy('queueEndTimeout')
+                const latest = await client.musicManager?.getPlayer(player.guildId)
+                if (latest && !latest.playing && !latest.paused && latest.queue.length === 0) {
+                    await client.musicManager?.destroyPlayer(player.guildId, 'queueEndTimeout')
                     const channel = client.channels.cache.get(textChannelId)
                     if (channel && channel.isTextBased() && 'send' in channel) {
                         await channel

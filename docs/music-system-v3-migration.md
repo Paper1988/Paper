@@ -61,11 +61,12 @@ must remain inside their adapter.
 - [x] Provider-neutral domain types and adapter contract
 - [x] Initial Moonlink compatibility adapter
 - [x] Route core node connect/disconnect/error events through the adapter
-- [ ] Move remaining Moonlink event consumers behind the adapter
+- [x] Move remaining Moonlink event consumers behind the adapter
 - [x] Move controller message ID and player timers into Paper-owned MusicSessionManager
 - [x] Add PaperClient-owned MusicManager facade
 - [x] Route node lifecycle subscriptions and controller player lookup through MusicManager
 - [x] Migrate the `/music play` command to MusicManager
+- [x] Migrate controller, renderer, state and utility helpers to normalized types
 - [ ] Migrate remaining command and component consumers to MusicManager
 - [ ] Add the lavalink-client / NodeLink adapter
 
@@ -85,8 +86,9 @@ session is removed when the player is destroyed or auto-leaves.
 
 ## Verification checklist
 
-- [ ] TypeScript build succeeds
-- [ ] Moonlink adapter passes contract tests
+- [x] TypeScript build succeeds
+- [x] Basic adapter and session regression tests pass
+- [ ] Full adapter contract and runtime tests pass
 - [ ] Multi-guild playback and concurrent searches work
 - [ ] Voice connection and reconnect behavior is verified
 - [ ] Queue and loop behavior matches current production behavior

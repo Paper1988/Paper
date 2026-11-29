@@ -49,11 +49,16 @@ export interface MusicAdapter {
 }
 
 export interface MusicAdapterEvents {
-    trackStart: { guildId: string; track: MusicTrack }
-    trackEnd: { guildId: string; track: MusicTrack; reason?: string }
-    trackError: { guildId: string; track?: MusicTrack; error: Error }
-    queueEnd: { guildId: string }
+    trackStart: { player: MusicPlayerSnapshot; guildId: string; track: MusicTrack }
+    trackEnd: { player: MusicPlayerSnapshot; guildId: string; track: MusicTrack; reason?: string }
+    trackError: { player: MusicPlayerSnapshot; guildId: string; track?: MusicTrack; error: Error }
+    queueEnd: { player: MusicPlayerSnapshot; guildId: string }
     playerDestroy: { guildId: string; reason?: string }
+    queueAdd: { player: MusicPlayerSnapshot; tracks: MusicTrack[] }
+    playerPlay: { guildId: string }
+    playerPause: { guildId: string }
+    playerResume: { guildId: string }
+    debug: { message: string }
     autoLeave: { guildId: string }
     nodeReady: { identifier: string; stats: unknown }
     nodeReconnect: { identifier: string; attempt: number; delay: number }

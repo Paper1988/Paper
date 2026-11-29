@@ -49,6 +49,7 @@ export interface MusicPlayerSnapshot {
     volume: number
     position: number
     currentTrack: MusicTrack | null
+    previousCount: number
     queue: MusicTrack[]
     loop: MusicLoopMode
     autoPlay: boolean

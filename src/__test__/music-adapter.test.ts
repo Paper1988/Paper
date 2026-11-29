@@ -43,6 +43,51 @@ describe('Music migration foundation', () => {
         assert.equal(emitter.listenerCount('nodeConnected'), 0)
     })
 
+    it('normalizes queue and track-end events with independent snapshots', () => {
+        const emitter = new EventEmitter()
+        const adapter = new MoonlinkAdapter(emitter as unknown as Manager)
+        const track = {
+            encoded: 'encoded',
+            identifier: 'id',
+            title: 'title',
+            author: 'artist',
+            duration: 1000,
+            uri: 'https://example.com',
+            sourceName: 'test',
+            isStream: false,
+            requester: '123',
+            position: 500
+        }
+        const player = {
+            guildId: 'guild',
+            current: track,
+            previous: [],
+            queue: { tracks: [track] },
+            playing: true,
+            paused: false,
+            loop: 'off'
+        }
+        let events = 0
+        adapter.on('queueAdd', ({ player: snapshot, tracks }) => {
+            assert.equal(snapshot.guildId, 'guild')
+            assert.equal(snapshot.position, 500)
+            assert.equal(snapshot.previousCount, 0)
+            assert.equal(tracks[0]?.requesterId, '123')
+            assert.notEqual(snapshot.queue[0], track)
+            events++
+        })
+        adapter.on('trackEnd', ({ player: snapshot, track: ended, reason }) => {
+            assert.equal(reason, 'finished')
+            assert.equal(ended.encoded, track.encoded)
+            assert.equal(snapshot.queue.length, 1)
+            events++
+        })
+        emitter.emit('queueAdd', player, track)
+        emitter.emit('queueAdd', player, [track])
+        emitter.emit('trackEnd', player, track, 'finished')
+        assert.equal(events, 3)
+    })
+
     it('cleans every guild session', () => {
         const sessions = new MusicSessionManager()
         sessions.setControllerMessageId('a', '1')

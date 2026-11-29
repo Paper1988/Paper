@@ -7,22 +7,20 @@ import MusicUtils, { deleteMessageAfter } from '@/Systems/Music/MusicUtils.js'
 import emojis from '@/libs/emoji/emoji.js'
 import { Logger } from '@/libs/utils/logger.js'
 import { EmbedBuilder, Message, TextChannel } from 'discord.js'
-import { Track } from 'moonlink.js'
 
 const DEBUG_WEBHOOK_ID = process.env.DEBUG_WEBHOOK_ID!
 const DEBUG_WEBHOOK_TOKEN = process.env.DEBUG_WEBHOOK_TOKEN!
 
 export function registerMoonlinkEvents(client: PaperClient): void {
-    if (!client.moonlink || !client.musicManager) return
+    const music = client.musicManager
+    if (!music) return
 
     /** ----- Node Events ----- */
-    client.musicManager.on('nodeConnect', ({ identifier }) =>
-        Logger.info(`Node ${identifier} connected!`)
-    )
-    client.musicManager.on('nodeDisconnect', ({ identifier, reason }) => {
+    music.on('nodeConnect', ({ identifier }) => Logger.info(`Node ${identifier} connected!`))
+    music.on('nodeDisconnect', ({ identifier, reason }) => {
         console.info(`Node ${identifier} disconnected`, { identifier, reason })
     })
-    client.musicManager.on('nodeError', ({ identifier, error }) =>
+    music.on('nodeError', ({ identifier, error }) =>
         Logger.error(error, `Node ${identifier} error:`, {
             identifier,
             error: {
@@ -32,17 +30,17 @@ export function registerMoonlinkEvents(client: PaperClient): void {
             }
         })
     )
-    client.musicManager.on('nodeReady', ({ identifier, stats }) => {
+    music.on('nodeReady', ({ identifier, stats }) => {
         console.info(`Node ${identifier} is ready`, stats)
     })
-    client.musicManager.on('nodeReconnect', ({ identifier, attempt, delay }) => {
+    music.on('nodeReconnect', ({ identifier, attempt, delay }) => {
         console.info(`[NODE] Reconnection attempt:`, {
             identifier,
             attempt,
             delay
         })
     })
-    client.musicManager.on('nodeDestroy', ({ identifier }) => {
+    music.on('nodeDestroy', ({ identifier }) => {
         console.info(`[NODE] Destroyed:`, {
             identifier: identifier,
             timestamp: new Date().toISOString()
@@ -50,12 +48,15 @@ export function registerMoonlinkEvents(client: PaperClient): void {
     })
 
     /** ----- Player Events ----- */
-    client.moonlink.on('trackStart', async (player, track) => {
+    music.on('trackStart', async ({ player, track }) => {
         try {
             client.musicSessions.clearQueueEndTimeout(player.guildId)
             const db = await MusicRepository.fetchGuildSettings(player.guildId)
-            player.setVolume(db.volume)
-            player.setLoop(db.repeatMode)
+            await music.setVolume(player.guildId, db.volume)
+            await music.setLoop(player.guildId, db.repeatMode)
+            const latest = await music.getPlayer(player.guildId)
+            if (!latest || latest.currentTrack?.encoded !== track.encoded) return
+            player = latest
             const textChannel = client.channels.cache.get(player.textChannelId) as
                 TextChannel | undefined
             const status = MusicRenderer.buildPlayerStatus(player, client, track)
@@ -89,7 +90,7 @@ export function registerMoonlinkEvents(client: PaperClient): void {
         }
     })
 
-    client.moonlink.on('trackEnd', async (player, track, reason, payload) => {
+    music.on('trackEnd', async ({ player, track, reason }) => {
         switch (reason) {
             case 'finished':
             case 'cleanup':
@@ -97,24 +98,18 @@ export function registerMoonlinkEvents(client: PaperClient): void {
                 try {
                     let shouldClearPlayer = false
                     if (player.loop === 'off') {
-                        if (!player.queue.tracks[0] && !player.autoPlay) {
+                        if (!player.queue[0] && !player.autoPlay) {
                             // 無循環且沒有下一首歌：顯示完成狀態
-                            await MusicController.updatePlayerStatus(player, client, true)
+                            await MusicController.renderStatus(player, client, true, track)
                             shouldClearPlayer = true
                         }
                         // else：有下一首或有自動播放，由 trackStart 建立新的播放器狀態
                     } else if (player.loop === 'track') {
                         // 單曲循環：保持播放器狀態
-                        await MusicController.updatePlayerStatus(player, client, false)
+                        await MusicController.renderStatus(player, client, false)
                     } else if (player.loop === 'queue') {
                         // 佇列循環模式
-                        if (player.queue.tracks.length === 1) {
-                            // 佇列中只有一首歌：保持播放器狀態（因為會循環播放同一首）
-                            await MusicController.updatePlayerStatus(player, client, false)
-                        } else {
-                            // 佇列中有多首歌：保留控制訊息，下一首歌開始時直接編輯同一則訊息
-                            await MusicController.updatePlayerStatus(player, client, false)
-                        }
+                        await MusicController.renderStatus(player, client, false)
                     }
                     MusicController.stopProgressUpdater(player, client)
                     if (shouldClearPlayer) MusicController.clearPlayer(player, client)
@@ -126,12 +121,12 @@ export function registerMoonlinkEvents(client: PaperClient): void {
             case 'stopped':
                 try {
                     MusicController.stopProgressUpdater(player, client)
-                    if (player.queue.tracks.length === 0 && !player.autoPlay) {
-                        await MusicController.updatePlayerStatus(player, client, true)
+                    if (player.queue.length === 0 && !player.autoPlay) {
+                        await MusicController.renderStatus(player, client, true, track)
                         MusicController.clearPlayer(player, client)
                         MusicController.scheduleAutoLeave(player, client)
                     } else {
-                        await MusicController.updatePlayerStatus(player, client, false)
+                        await MusicController.renderStatus(player, client, false)
                     }
                 } catch (error) {
                     MusicUtils.handleMusicError(error, client, player, '發生未知錯誤')
@@ -150,20 +145,20 @@ export function registerMoonlinkEvents(client: PaperClient): void {
         }
     })
 
-    client.moonlink.on('queueAdd', async (player, tracks) => {
+    music.on('queueAdd', async ({ player, tracks }) => {
         const oldMessage = client.musicSessions.getControllerMessageId(
             player.guildId
         ) as Message['id']
 
         try {
-            const track = (tracks[0] as Track) || (tracks as Track)
+            const track = tracks[0]
             if (!track) return
             if (oldMessage) {
                 const channel = client.channels.cache.get(player.textChannelId)
                 if (channel && channel.isTextBased()) {
                     await channel.messages.fetch(oldMessage).then((msg) => {
                         if (msg && !player.playing && !player.paused) {
-                            MusicController.updatePlayerStatus(player, client, false)
+                            MusicController.renderStatus(player, client, false)
                         }
                     })
                 }
@@ -181,7 +176,7 @@ export function registerMoonlinkEvents(client: PaperClient): void {
         }
     })
 
-    client.moonlink.on('queueEnd', async (player) => {
+    music.on('queueEnd', async ({ player }) => {
         try {
             MusicController.stopProgressUpdater(player, client)
             MusicController.clearPlayer(player, client)
@@ -192,19 +187,19 @@ export function registerMoonlinkEvents(client: PaperClient): void {
         }
     })
 
-    client.moonlink.on('trackException', async (player, track, error) => {
+    music.on('trackError', async ({ player, track, error }) => {
         try {
             Logger.error('Track 播放發生異常:', error.stack)
             MusicUtils.handleMusicError(error, client, player, '播放歌曲時發生錯誤')
             const msg = `${emojis.outage} | 播放 [${track?.title ?? '未知歌曲'}] 時發生錯誤，已自動跳過`
             await MusicUtils.sendQueueMessage(player, client, msg, 'Red')
-            player.skip()
+            await music.skip(player.guildId)
         } catch (err) {
             Logger.error('處理 trackException 事件時發生錯誤:', err)
         }
     })
 
-    client.musicManager.on('playerDestroy', ({ guildId }) => {
+    music.on('playerDestroy', ({ guildId }) => {
         try {
             Logger.info(`播放器被銷毀: ${guildId}`)
             client.musicSessions.cleanup(guildId)
@@ -213,22 +208,26 @@ export function registerMoonlinkEvents(client: PaperClient): void {
         }
     })
 
-    client.moonlink.on('playerTriggeredPlay', async (player) => {
-        const db = await MusicRepository.fetchGuildSettings(player.guildId)
-        player.setVolume(db.volume)
-        player.setLoop(db.repeatMode)
+    music.on('playerPlay', async ({ guildId }) => {
+        try {
+            const db = await MusicRepository.fetchGuildSettings(guildId)
+            await music.setVolume(guildId, db.volume)
+            await music.setLoop(guildId, db.repeatMode)
+        } catch (error) {
+            Logger.error('Failed to apply music settings', error)
+        }
     })
 
-    client.moonlink.on('playerTriggeredPause', async (player) => {
-        await MusicController.updatePlayerStatus(player, client, false)
+    music.on('playerPause', async ({ guildId }) => {
+        await MusicController.updatePlayerStatus({ guildId }, client, false).catch(console.error)
     })
 
-    client.moonlink.on('playerTriggeredResume', async (player) => {
-        await MusicController.updatePlayerStatus(player, client, false)
+    music.on('playerResume', async ({ guildId }) => {
+        await MusicController.updatePlayerStatus({ guildId }, client, false).catch(console.error)
     })
 
     /** ----- Auto Leave Event ----- */
-    client.musicManager.on('autoLeave', ({ guildId }) => {
+    music.on('autoLeave', ({ guildId }) => {
         try {
             Logger.info(`[AutoLeave] Player in guild ${guildId} has auto-left.`)
 
@@ -238,14 +237,14 @@ export function registerMoonlinkEvents(client: PaperClient): void {
         }
     })
 
-    client.moonlink.on('debug', async (...args) => {
+    music.on('debug', async ({ message }) => {
         if (!DEBUG_WEBHOOK_ID || !DEBUG_WEBHOOK_TOKEN) return
         try {
             const webhook = await client.fetchWebhook(DEBUG_WEBHOOK_ID, DEBUG_WEBHOOK_TOKEN)
             await webhook.send({
                 embeds: [
                     new EmbedBuilder()
-                        .setDescription(`\`\`\`\n${args}\n\`\`\``)
+                        .setDescription(`\`\`\`\n${message}\n\`\`\``)
                         .setTimestamp(new Date())
                 ]
             })

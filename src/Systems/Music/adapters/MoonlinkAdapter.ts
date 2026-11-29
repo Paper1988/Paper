@@ -64,6 +64,10 @@ export class MoonlinkAdapter implements MusicAdapter {
         const player = this.manager.players.get(guildId)
         if (!player) return null
 
+        return this.snapshot(player)
+    }
+
+    private snapshot(player: Player): MusicPlayerSnapshot {
         return {
             guildId: player.guildId,
             voiceChannelId: player.voiceChannelId,
@@ -74,6 +78,7 @@ export class MoonlinkAdapter implements MusicAdapter {
             volume: player.volume,
             position: player.current?.position ?? 0,
             currentTrack: player.current ? this.toMusicTrack(player.current) : null,
+            previousCount: player.previous.length,
             queue: player.queue.tracks.map((track) => this.toMusicTrack(track)),
             loop: player.loop,
             autoPlay: player.autoPlay
@@ -228,6 +233,11 @@ export class MoonlinkAdapter implements MusicAdapter {
             trackError: 'trackException',
             queueEnd: 'queueEnd',
             playerDestroy: 'playerDestroy',
+            queueAdd: 'queueAdd',
+            playerPlay: 'playerTriggeredPlay',
+            playerPause: 'playerTriggeredPause',
+            playerResume: 'playerTriggeredResume',
+            debug: 'debug',
             autoLeave: 'autoLeaved',
             nodeReady: 'nodeReady',
             nodeReconnect: 'nodeReconnect',
@@ -251,12 +261,14 @@ export class MoonlinkAdapter implements MusicAdapter {
                 case 'trackStart':
                     listener({
                         guildId: first.guildId,
+                        player: this.snapshot(first),
                         track: this.toMusicTrack(second)
                     } as MusicAdapterEvents[K])
                     break
                 case 'trackEnd':
                     listener({
                         guildId: first.guildId,
+                        player: this.snapshot(first),
                         track: this.toMusicTrack(second),
                         reason: third
                     } as MusicAdapterEvents[K])
@@ -264,11 +276,40 @@ export class MoonlinkAdapter implements MusicAdapter {
                 case 'trackError':
                     listener({
                         guildId: first.guildId,
+                        player: this.snapshot(first),
                         track: second ? this.toMusicTrack(second) : undefined,
-                        error: third instanceof Error ? third : new Error(String(third))
+                        error:
+                            third instanceof Error
+                                ? third
+                                : new Error(
+                                      typeof third?.message === 'string'
+                                          ? third.message
+                                          : String(third)
+                                  )
                     } as MusicAdapterEvents[K])
                     break
                 case 'queueEnd':
+                    listener({
+                        guildId: first.guildId,
+                        player: this.snapshot(first)
+                    } as MusicAdapterEvents[K])
+                    break
+                case 'queueAdd':
+                    listener({
+                        player: this.snapshot(first),
+                        tracks: (Array.isArray(second) ? second : [second])
+                            .filter(Boolean)
+                            .map((track) => this.toMusicTrack(track))
+                    } as MusicAdapterEvents[K])
+                    break
+                case 'playerPlay':
+                case 'playerPause':
+                case 'playerResume':
+                    listener({ guildId: first.guildId } as MusicAdapterEvents[K])
+                    break
+                case 'debug':
+                    listener({ message: String(first) } as MusicAdapterEvents[K])
+                    break
                 case 'playerDestroy':
                     listener({
                         guildId: first.guildId,
