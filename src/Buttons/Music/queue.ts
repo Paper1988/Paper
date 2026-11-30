@@ -1,6 +1,7 @@
 import emojis from '@/libs/emoji/emoji.js'
 import type { PaperClient } from '@/Structures/classes/PaperClient.js'
-import { deleteMessageAfter, validateVoiceChannel } from '@/Systems/Music.js'
+import { deleteMessageAfter } from '@/libs/utils/messageUtils.js'
+import MusicController from '@/Systems/Music/MusicController.js'
 import type { ButtonType } from '@/typings/component.js'
 import { ButtonInteraction, EmbedBuilder, GuildMember } from 'discord.js'
 
@@ -11,7 +12,7 @@ export default {
         const member = interaction.member! as GuildMember
         const VoiceChannel = member.voice.channel
 
-        if (!(await validateVoiceChannel(interaction, client, VoiceChannel))) return
+        if (!(await MusicController.validateVoiceChannel(interaction, client, VoiceChannel))) return
 
         const music = client.musicManager
         const player = await music?.getPlayer(interaction.guildId!)

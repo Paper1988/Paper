@@ -1,6 +1,7 @@
+import { deleteMessageAfter } from '@/libs/utils/messageUtils.js'
 import type { PaperClient } from '@/Structures/classes/PaperClient.js'
 import MusicRenderer from '@/Systems/Music/MusicRenderer.js'
-import MusicUtils, { deleteMessageAfter, getInterval } from '@/Systems/Music/MusicUtils.js'
+import MusicUtils, { getInterval } from '@/Systems/Music/MusicUtils.js'
 import emojis from '@/libs/emoji/emoji.js'
 import {
     ButtonInteraction,

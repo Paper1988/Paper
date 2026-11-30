@@ -1,5 +1,5 @@
 import DB from '@/Structures/Schemas/AntiAlt.js'
-import { deleteMessageAfter } from '@/Systems/Music.js'
+import { deleteMessageAfter } from '@/libs/utils/messageUtils.js'
 import { emojis } from '@/libs/utils/index.js'
 import type { SubCommandType } from '@/typings/command.js'
 import { ChatInputCommandInteraction, EmbedBuilder } from 'discord.js'

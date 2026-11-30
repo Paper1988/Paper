@@ -88,6 +88,10 @@ session is removed when the player is destroyed or auto-leaves.
 
 - [x] TypeScript build succeeds
 - [x] Basic adapter and session regression tests pass
+- [x] Offline playback controls, queue ordering, and guild isolation tests pass
+- [x] Offline provider initialization, raw listener cleanup, reconnect events, and autoplay race tests pass
+- [x] Offline Redis fallback, concurrent cache writes, and TTL tests pass
+- [ ] Real Redis integration tests pass
 - [ ] Full adapter contract and runtime tests pass
 - [ ] Multi-guild playback and concurrent searches work
 - [ ] Voice connection and reconnect behavior is verified
@@ -109,3 +113,26 @@ source/recommendation parity, queue controls, reconnect and auto-leave
 must pass before switching the production default or removing Moonlink.
 
 No live endpoint or Discord credentials were used during development.
+
+Offline regression tests use mocked player operations and do not establish a
+Discord voice connection or NodeLink session. Redis fallback is process-local
+and remains active until the cache is reset or the process restarts.
+
+## Dashboard API integration (deferred)
+
+- The maintainer-confirmed target for Dashboard API changes is
+  `redesign/components-v2` (`origin/redesign/components-v2`).
+- The API in `refactor/music-adapter-foundation` is incomplete and must not
+  be treated as the authoritative Dashboard API or replace the target branch's
+  existing routes wholesale.
+- After music-provider validation, integrate the MusicManager changes into
+  the target branch's existing API, preserving its complete route contracts
+  and Dashboard functionality. Verify frontend/backend compatibility there.
+- PR #9 is obsolete and is not an integration target. Do not modify main.
+
+## Deprecated music bridge
+
+All source imports of `src/Systems/Music.ts` have been migrated to the
+concrete modules. The shared `deleteMessageAfter` helper now lives in
+`src/libs/utils/messageUtils.ts`. The unused bridge is retained temporarily
+for explicit removal after validation.

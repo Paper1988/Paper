@@ -1,5 +1,6 @@
 import type { PaperClient } from '@/Structures/classes/PaperClient.js'
-import { deleteMessageAfter, validateVoiceChannel } from '@/Systems/Music.js'
+import { deleteMessageAfter } from '@/libs/utils/messageUtils.js'
+import MusicController from '@/Systems/Music/MusicController.js'
 import emojis from '@/libs/emoji/emoji.js'
 import { Logger } from '@/libs/utils/logger.js'
 import { ChatInputCommandInteraction, GuildMember, MessageFlags } from 'discord.js'
@@ -13,7 +14,7 @@ export default {
 
         const position = options.getNumber('position')!
 
-        if (!(await validateVoiceChannel(interaction, client, VoiceChannel))) return
+        if (!(await MusicController.validateVoiceChannel(interaction, client, VoiceChannel))) return
 
         const music = client.musicManager
         const player = await music?.getPlayer(interaction.guildId!)

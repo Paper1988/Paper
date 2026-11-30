@@ -1,5 +1,6 @@
 import type { PaperClient } from '@/Structures/classes/PaperClient.js'
-import { MusicDbFetch, deleteMessageAfter } from '@/Systems/Music.js'
+import { deleteMessageAfter } from '@/libs/utils/messageUtils.js'
+import MusicRepository from '@/Systems/Music/MusicRepository.js'
 import emojis from '@/libs/emoji/emoji.js'
 import { Logger } from '@/libs/utils/logger.js'
 import type { MenuType } from '@/typings/component.js'
@@ -42,7 +43,7 @@ export default {
         }
 
         try {
-            const db = await MusicDbFetch(interaction.guild!)
+            const db = await MusicRepository.fetchGuildSettings(interaction.guild!)
             const music = client.musicManager
             const player = await music.getOrCreatePlayer({
                 guildId: interaction.guildId!,

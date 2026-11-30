@@ -1,4 +1,4 @@
-import { deleteMessageAfter } from '@/Systems/Music.js'
+import { deleteMessageAfter } from '@/libs/utils/messageUtils.js'
 import results from '@/Systems/PurgeFunction.js'
 import emojis from '@/libs/emoji/emoji.js'
 import {
@@ -26,9 +26,8 @@ export default {
         }
 
         const filtered:
-            | number
-            | Collection<string, Message<boolean>>
-            | readonly MessageResolvable[] = fetch.filter((m: Message) => m.author.bot)
+            number | Collection<string, Message<boolean>> | readonly MessageResolvable[] =
+            fetch.filter((m: Message) => m.author.bot)
         const deletedMessages: Collection<string, Message<boolean> | PartialMessage | undefined> =
             await channel.bulkDelete(filtered, true)
         results(deletedMessages, interaction)

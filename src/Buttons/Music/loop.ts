@@ -1,10 +1,7 @@
 import MusicDB from '@/Structures/Schemas/MusicDB.js'
 import type { PaperClient } from '@/Structures/classes/PaperClient.js'
-import {
-    deleteMessageAfter,
-    updateMusicPlayerStatus,
-    validateVoiceChannel
-} from '@/Systems/Music.js'
+import { deleteMessageAfter } from '@/libs/utils/messageUtils.js'
+import MusicController from '@/Systems/Music/MusicController.js'
 import emojis from '@/libs/emoji/emoji.js'
 import type { ButtonType } from '@/typings/component.js'
 import { MessageFlags, type ButtonInteraction, type GuildMember } from 'discord.js'
@@ -17,7 +14,7 @@ export default {
         const guild = interaction.guild!
         const VoiceChannel = member.voice.channel
 
-        if (!(await validateVoiceChannel(interaction, client, VoiceChannel))) return
+        if (!(await MusicController.validateVoiceChannel(interaction, client, VoiceChannel))) return
 
         const music = client.musicManager
         const player = await music?.getPlayer(interaction.guildId!)
@@ -32,7 +29,7 @@ export default {
         const loop = player.loop === 'off' ? 'track' : player.loop === 'track' ? 'queue' : 'off'
         await music.setLoop(player.guildId, loop)
 
-        await updateMusicPlayerStatus(player, client)
+        await MusicController.updatePlayerStatus(player, client)
 
         await MusicDB.findOneAndUpdate(
             { GuildID: guild.id },

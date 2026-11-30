@@ -1,13 +1,13 @@
+import { deleteMessageAfter } from '@/libs/utils/messageUtils.js'
 import emojis from '@/libs/emoji/emoji.js'
 import { Logger } from '@/libs/utils/logger.js'
 import type { PaperClient } from '@/Structures/classes/PaperClient.js'
-import { EmbedBuilder, InteractionResponse, Message } from 'discord.js'
+import { EmbedBuilder } from 'discord.js'
 import type { MusicPlayerSnapshot, MusicTrack } from './types.js'
 
 // ==================== Constants ====================
 
 export const PROGRESS_BAR_LENGTH = 22
-export const DEFAULT_DELETE_TIME = 15 * 1000
 export const VOLUME_MAX = 100
 export const VOLUME_MIN = 0
 
@@ -130,20 +130,6 @@ export class MusicUtils {
             )?.catch(console.error)
         }
     }
-}
-
-/**
- * 在指定時間後自動刪除訊息
- * 此為通用工具函數，不限於音樂功能，亦被其他模組使用
- */
-export const deleteMessageAfter = (
-    msg: InteractionResponse | Message,
-    time = DEFAULT_DELETE_TIME
-): void => {
-    if (!msg) return
-    setTimeout(() => {
-        msg.delete().catch(() => {})
-    }, time)
 }
 
 export default MusicUtils

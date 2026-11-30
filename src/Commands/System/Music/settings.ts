@@ -1,12 +1,8 @@
 import emojis from '@/libs/emoji/emoji.js'
 import type { PaperClient } from '@/Structures/classes/PaperClient.js'
 import MusicDB from '@/Structures/Schemas/MusicDB.js'
-import {
-    clearPlayer,
-    deleteMessageAfter,
-    updateMusicPlayerStatus,
-    validateVoiceChannel
-} from '@/Systems/Music.js'
+import { deleteMessageAfter } from '@/libs/utils/messageUtils.js'
+import MusicController from '@/Systems/Music/MusicController.js'
 import type { SubCommandType } from '@/typings/command.js'
 import { ChatInputCommandInteraction, EmbedBuilder, GuildMember, MessageFlags } from 'discord.js'
 
@@ -17,7 +13,7 @@ export default {
         const member = interaction.member! as GuildMember
         const VoiceChannel = member.voice.channel
 
-        if (!(await validateVoiceChannel(interaction, client, VoiceChannel))) return
+        if (!(await MusicController.validateVoiceChannel(interaction, client, VoiceChannel))) return
 
         const music = client.musicManager
         const player = await music?.getPlayer(interaction.guildId!)
@@ -49,10 +45,10 @@ export default {
                 })
 
             case 'stop':
-                await updateMusicPlayerStatus(player, client, true)
+                await MusicController.updatePlayerStatus(player, client, true)
                 await music.stop(player.guildId)
                 await music.clearQueue(player.guildId)
-                clearPlayer(player, client)
+                MusicController.clearPlayer(player, client)
                 await music.disconnect(player.guildId)
 
                 return interaction.reply({

@@ -1,6 +1,6 @@
 import Playlist from '@/Structures/Schemas/Playlist.js'
 import { PaperClient } from '@/Structures/classes/PaperClient.js'
-import { deleteMessageAfter } from '@/Systems/Music.js'
+import { deleteMessageAfter } from '@/libs/utils/messageUtils.js'
 import emojis from '@/libs/emoji/emoji.js'
 import type { ButtonType } from '@/typings/component'
 import {

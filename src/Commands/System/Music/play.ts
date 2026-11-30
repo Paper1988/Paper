@@ -1,5 +1,6 @@
 import type { PaperClient } from '@/Structures/classes/PaperClient.js'
-import { deleteMessageAfter, validateVoiceChannel } from '@/Systems/Music.js'
+import { deleteMessageAfter } from '@/libs/utils/messageUtils.js'
+import MusicController from '@/Systems/Music/MusicController.js'
 import MusicRepository from '@/Systems/Music/MusicRepository.js'
 import type { MusicManager } from '@/Systems/Music/MusicManager.js'
 import type { MusicPlayerSnapshot } from '@/Systems/Music/types.js'
@@ -33,7 +34,7 @@ export default {
             content: `${emojis.discord_loading} | 處理請求中...`
         })
 
-        if (!(await validateVoiceChannel(interaction, client, voiceChannel))) return
+        if (!(await MusicController.validateVoiceChannel(interaction, client, voiceChannel))) return
 
         try {
             const music = client.musicManager

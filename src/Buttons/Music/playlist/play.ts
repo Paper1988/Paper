@@ -1,6 +1,8 @@
 import Playlist from '@/Structures/Schemas/Playlist.js'
 import { PaperClient } from '@/Structures/classes/PaperClient.js'
-import { MusicDbFetch, deleteMessageAfter, validateVoiceChannel } from '@/Systems/Music.js'
+import { deleteMessageAfter } from '@/libs/utils/messageUtils.js'
+import MusicController from '@/Systems/Music/MusicController.js'
+import MusicRepository from '@/Systems/Music/MusicRepository.js'
 import emojis from '@/libs/emoji/emoji.js'
 import { Logger } from '@/libs/utils/logger.js'
 import type { ButtonType } from '@/typings/component.js'
@@ -20,7 +22,8 @@ export default {
             const member = interaction.member! as GuildMember
             const VoiceChannel = member.voice.channel!
 
-            if (!(await validateVoiceChannel(interaction, client, VoiceChannel))) return
+            if (!(await MusicController.validateVoiceChannel(interaction, client, VoiceChannel)))
+                return
 
             const playlist = await Playlist.findOne({
                 userId: userId,
@@ -67,7 +70,7 @@ export default {
             }
 
             const music = client.musicManager
-            const settings = await MusicDbFetch(interaction.guild!.id)
+            const settings = await MusicRepository.fetchGuildSettings(interaction.guild!.id)
             const player = await music.getOrCreatePlayer({
                 guildId: interaction.guild!.id,
                 voiceChannelId: VoiceChannel.id,

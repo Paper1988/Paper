@@ -3,12 +3,10 @@
  * 請盡快將專案中的引入改為對應的新模組。
  * 此檔案僅作為向後兼容的橋接層存在，未來版本將會被移除。
  */
+import { deleteMessageAfter as _deleteMessageAfter } from '@/libs/utils/messageUtils.js'
 import MusicController from '@/Systems/Music/MusicController.js'
 import MusicRenderer from '@/Systems/Music/MusicRenderer.js'
-import {
-    deleteMessageAfter as _deleteMessageAfter,
-    MusicUtils
-} from '@/Systems/Music/MusicUtils.js'
+import { MusicUtils } from '@/Systems/Music/MusicUtils.js'
 import MusicRepository from '@/Systems/Music/MusicRepository.js'
 
 export const deleteMessageAfter = _deleteMessageAfter
