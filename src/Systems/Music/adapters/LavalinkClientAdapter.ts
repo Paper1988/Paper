@@ -29,6 +29,7 @@ export class LavalinkClientAdapter implements MusicAdapter {
     private readonly events = new EventEmitter()
     private readonly manager: LavalinkManager
     private readonly originals = new WeakMap<MusicTrack, Track>()
+    private initializing?: Promise<void>
     private readonly rawListener: (packet: Parameters<LavalinkManager['sendRawData']>[0]) => void
 
     constructor(
@@ -73,6 +74,15 @@ export class LavalinkClientAdapter implements MusicAdapter {
 
     async initialize(): Promise<void> {
         if (this.manager.initiated) return
+        if (!this.initializing) {
+            this.initializing = this.initializeManager().finally(() => {
+                this.initializing = undefined
+            })
+        }
+        return this.initializing
+    }
+
+    private async initializeManager(): Promise<void> {
         if (!this.client.user) throw new Error('Discord client is not ready')
         this.client.on('raw', this.rawListener)
         try {
@@ -326,6 +336,7 @@ export class LavalinkClientAdapter implements MusicAdapter {
                 result = await player.node.search({ query }, last.requester, false)
             if (
                 this.manager.getPlayer(player.guildId) !== player ||
+                player.queue.current ||
                 player.queue.tracks.length ||
                 !player.getData<boolean>('paper:autoPlay')
             )
@@ -463,7 +474,7 @@ export class LavalinkClientAdapter implements MusicAdapter {
         nodes.on('reconnecting', (node) =>
             this.emit('nodeReconnect', {
                 identifier: node.id,
-                attempt: 0,
+                attempt: node.reconnectionAttemptCount,
                 delay: node.options.retryDelay ?? 5000
             })
         )
