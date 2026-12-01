@@ -11,7 +11,7 @@ import type {
 /**
  * Provider-neutral boundary for Paper's music subsystem.
  *
- * Implementations may use Moonlink, lavalink-client, or another Lavalink
+ * Implementations may use lavalink-client or another Lavalink
  * client, but provider-specific classes must not cross this interface.
  */
 export interface MusicAdapter {

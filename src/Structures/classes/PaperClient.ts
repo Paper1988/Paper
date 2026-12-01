@@ -7,10 +7,7 @@ import type { ButtonType, MenuType, ModalType } from '@/typings/component.js'
 import type { EventExecute } from '@/typings/event.js'
 import type { ClientOptions } from 'discord.js'
 import { Client, Collection, WebhookClient } from 'discord.js'
-import { Connectors, Manager } from 'moonlink.js'
 import { LavalinkClientAdapter } from '@/Systems/Music/adapters/LavalinkClientAdapter.js'
-import { MoonlinkAdapter } from '@/Systems/Music/adapters/MoonlinkAdapter.js'
-import type { MusicAdapter } from '@/Systems/Music/MusicAdapter.js'
 import { MusicSessionManager } from '@/Systems/Music/MusicSessionManager.js'
 import { MusicManager } from '@/Systems/Music/MusicManager.js'
 
@@ -24,7 +21,6 @@ export class PaperClient extends Client {
     contextMenus = new Collection<string, any>()
     private errorWebhook: WebhookClient | null = null
     private apiServer: ApiServer | null = null
-    private musicAdapter?: MusicAdapter
     musicManager?: MusicManager
     readonly musicSessions = new MusicSessionManager()
 
@@ -33,73 +29,32 @@ export class PaperClient extends Client {
         this.setMaxListeners(50)
         Giveaway(this)
         this.initErrorHandling()
-        this.initMoonlink()
+        this.initMusic()
         loadEvents(this)
     }
 
-    private initMoonlink() {
+    private initMusic() {
         // 驗證必要的環境變數
         const requiredEnvVars = ['NODELINK_HOST', 'NODELINK_PORT', 'NODELINK_PASSWORD']
         const missingVars = requiredEnvVars.filter((varName) => !process.env[varName])
 
         if (missingVars.length > 0) {
-            Logger.warn(
-                `缺少 Moonlink 環境變數: ${missingVars.join(', ')}。Moonlink 功能將被禁用。`
-            )
+            Logger.warn(`缺少 NodeLink 環境變數: ${missingVars.join(', ')}。音樂功能將被禁用。`)
             return
         }
 
         try {
-            if (process.env.MUSIC_PROVIDER === 'lavalink-client') {
-                this.musicAdapter = new LavalinkClientAdapter(this, {
-                    host: process.env.NODELINK_HOST!,
-                    port: Number(process.env.NODELINK_PORT!),
-                    password: process.env.NODELINK_PASSWORD!,
-                    secure: true
-                })
-                this.musicManager = new MusicManager(this.musicAdapter, this.musicSessions)
-                return
-            }
-            const moonlink = new Manager({
-                nodes: [
-                    {
-                        host: process.env.NODELINK_HOST!,
-                        port: Number(process.env.NODELINK_PORT!),
-                        password: process.env.NODELINK_PASSWORD!,
-                        secure: true,
-                        identifier: 'Main Node'
-                    }
-                ],
-                options: {
-                    clientName: 'Paper/2.5.0',
-                    node: {
-                        selectionStrategy: 'leastLoad',
-                        autoMovePlayers: true,
-                        avoidUnhealthyNodes: true,
-                        maxCpuLoad: 80,
-                        maxMemoryUsage: 0.9,
-                        retryAmount: 10,
-                        retryDelay: 5000
-                    },
-                    defaultPlayer: {
-                        selfDeaf: true,
-                        selfMute: false,
-                        autoPlay: false,
-                        volume: 50,
-                        autoLeave: true
-                    }
-                }
+            const adapter = new LavalinkClientAdapter(this, {
+                host: process.env.NODELINK_HOST!,
+                port: Number(process.env.NODELINK_PORT!),
+                password: process.env.NODELINK_PASSWORD!,
+                secure: true
             })
-
-            moonlink.use(new Connectors.DiscordJs(), this)
-            this.musicAdapter = new MoonlinkAdapter(moonlink)
-            this.musicManager = new MusicManager(this.musicAdapter, this.musicSessions)
-
-            Logger.info('Moonlink Manager 已初始化')
+            this.musicManager = new MusicManager(adapter, this.musicSessions)
+            Logger.info('Lavalink Client Manager 已建立')
         } catch (error) {
-            Logger.error('初始化 Moonlink Manager 失敗:', error)
+            Logger.error('初始化 Lavalink Client Manager 失敗:', error)
             this.musicManager = undefined
-            this.musicAdapter = undefined
         }
     }
 

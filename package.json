@@ -58,7 +58,6 @@
         "mocha": "^11.7.6",
         "mongodb": "^7.5.0",
         "mongoose": "^9.8.1",
-        "moonlink.js": "^5.2.0",
         "ms": "^2.1.3",
         "node-cron": "^4.6.0",
         "os-utils": "^0.0.14",

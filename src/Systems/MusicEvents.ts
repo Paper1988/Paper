@@ -12,7 +12,7 @@ import { EmbedBuilder, Message, TextChannel } from 'discord.js'
 const DEBUG_WEBHOOK_ID = process.env.DEBUG_WEBHOOK_ID!
 const DEBUG_WEBHOOK_TOKEN = process.env.DEBUG_WEBHOOK_TOKEN!
 
-export function registerMoonlinkEvents(client: PaperClient): void {
+export function registerMusicEvents(client: PaperClient): void {
     const music = client.musicManager
     if (!music) return
 

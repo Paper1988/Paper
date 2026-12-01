@@ -338,4 +338,66 @@ describe('Lavalink client adapter (offline)', () => {
             ['manual']
         )
     })
+    it('deduplicates event subscriptions and supports unsubscription', () => {
+        const { adapter, manager } = setup()
+        const node = manager.nodeManager.nodes.get('Main Node')!
+        let calls = 0
+        const listener = () => {
+            calls++
+        }
+        adapter.on('nodeConnect', listener)
+        adapter.on('nodeConnect', listener)
+        manager.nodeManager.emit('connect', node)
+        assert.equal(calls, 1)
+        adapter.off('nodeConnect', listener)
+        manager.nodeManager.emit('connect', node)
+        assert.equal(calls, 1)
+    })
+
+    it('emits independent normalized track-end and queue-end snapshots', () => {
+        const { adapter, manager } = setup()
+        const track = manager.utils.buildTrack(
+            {
+                encoded: 'test-encoded',
+                info: {
+                    identifier: 'id',
+                    title: 'Song',
+                    author: 'Artist',
+                    duration: 1000,
+                    uri: 'https://example.com/song',
+                    sourceName: 'youtube',
+                    artworkUrl: null,
+                    isStream: false,
+                    isSeekable: true,
+                    isrc: null
+                },
+                pluginInfo: {}
+            },
+            { id: '123' }
+        )
+        const player = {
+            guildId: 'guild',
+            position: 500,
+            queue: { current: track, previous: [], tracks: [track] },
+            getData: () => false
+        } as unknown as Player
+        let events = 0
+        adapter.on('trackEnd', ({ player: snapshot, track: ended, reason }) => {
+            assert.equal(snapshot.guildId, 'guild')
+            assert.equal(snapshot.position, 500)
+            assert.equal(ended.requesterId, '123')
+            assert.equal(reason, 'finished')
+            assert.notEqual(snapshot.queue[0], track)
+            events++
+        })
+        adapter.on('queueEnd', ({ player: snapshot, track: ended }) => {
+            assert.equal(snapshot.currentTrack, null)
+            assert.equal(ended?.encoded, 'test-encoded')
+            events++
+        })
+        manager.emit('trackEnd', player, track, { reason: 'finished' } as never)
+        player.queue.current = null
+        manager.emit('queueEnd', player, track, { reason: 'finished' } as never)
+        assert.equal(events, 2)
+    })
 })

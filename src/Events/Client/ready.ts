@@ -20,7 +20,7 @@ import Giveaway from '@/Structures/Schemas/Giveaway.js'
 import GiveawayHistory from '@/Structures/Schemas/GiveawayHistory.js'
 import GiveawayStats from '@/Structures/Schemas/GiveawayStats.js'
 
-import { registerMoonlinkEvents } from '@/Systems/MoonlinkEvents.js'
+import { registerMusicEvents } from '@/Systems/MusicEvents.js'
 import { checkMongoDBHealth, safeDbOperation } from '@/libs/utils/dbHealthCheck.js'
 import { Logger } from '@/libs/utils/logger.js'
 import type { EventType } from '@/typings/event.js'
@@ -62,7 +62,7 @@ export default {
 
         if (client.musicManager && client.user?.id) {
             try {
-                registerMoonlinkEvents(client)
+                registerMusicEvents(client)
                 await client.musicManager.initialize()
                 Logger.info('音樂系統已成功初始化並註冊事件')
             } catch (error) {

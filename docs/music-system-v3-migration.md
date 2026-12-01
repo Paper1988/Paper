@@ -8,9 +8,9 @@ workflows while making the Lavalink client an implementation detail.
 
 ## Why this is needed
 
-The current implementation exposes Moonlink types and player objects across
+The original implementation exposed Moonlink types and player objects across
 commands, buttons, menus, event handlers, renderers, API routes, and controller
-utilities. Player metadata is also stored in Moonlink's `player.data`. A direct
+utilities. Player metadata was also stored in Moonlink's `player.data`. A direct
 library swap would therefore touch many unrelated modules at once.
 
 ## Target architecture
@@ -21,10 +21,10 @@ Commands / Buttons / Menus / API
           MusicManager
               |
          MusicAdapter
-          /       \
- MoonlinkAdapter  LavalinkClientAdapter
-                      |
-                   NodeLink
+              |
+      LavalinkClientAdapter
+              |
+           NodeLink
 ```
 
 Paper-owned models (`MusicTrack`, `MusicPlayerSnapshot`, and related types)
@@ -68,7 +68,8 @@ must remain inside their adapter.
 - [x] Migrate the `/music play` command to MusicManager
 - [x] Migrate controller, renderer, state and utility helpers to normalized types
 - [x] Migrate remaining command and component consumers to MusicManager
-- [x] Add the lavalink-client / NodeLink adapter (opt-in, pending live parity tests)
+- [x] Add the lavalink-client / NodeLink adapter
+- [x] Retire the legacy Moonlink adapter and provider switch
 
 ## State ownership
 
@@ -98,21 +99,19 @@ session is removed when the player is destroyed or auto-leaves.
 - [ ] Queue and loop behavior matches current production behavior
 - [ ] Progress UI and message cleanup are verified
 - [x] API and developer node diagnostics are migrated
-- [ ] No provider-specific imports remain outside adapter implementations
+- [x] No provider-specific runtime imports remain outside adapter implementations
 
+## Provider cutover
 
-## Provider switch (staging only)
+The maintainer reported that playback and the listed playback controls appeared
+to work in live testing on 2026-12-01. YouTube source resolution rejected some
+requests independently of the adapter. This is a maintainer-reported smoke test,
+not a comprehensive independently executed live integration suite.
 
-The new adapter uses pinned `lavalink-client@2.11.2` and explicitly selects
-`NodeType.NodeLink` (upstream documents NodeLink v3 support). Keep the
-existing NODELINK_HOST, NODELINK_PORT and NODELINK_PASSWORD configuration.
-Set `MUSIC_PROVIDER=lavalink-client` in a separate test bot environment;
-unset it or set `moonlink` to revert. Do not run two providers on the same
-Discord bot instance. Live Discord voice handshake, NodeLink version,
-source/recommendation parity, queue controls, reconnect and auto-leave
-must pass before switching the production default or removing Moonlink.
-
-No live endpoint or Discord credentials were used during development.
+Lavalink Client is now the only provider. Keep the existing NODELINK_HOST,
+NODELINK_PORT and NODELINK_PASSWORD configuration. MUSIC_PROVIDER is no longer
+used; rollback requires reverting the cutover commit rather than setting a flag.
+The production deployment is unchanged until the release is deployed.
 
 Offline regression tests use mocked player operations and do not establish a
 Discord voice connection or NodeLink session. Redis fallback is process-local
