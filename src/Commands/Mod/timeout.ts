@@ -1,4 +1,4 @@
-import { deleteMessageAfter } from '@/Systems/Music.js'
+import { deleteMessageAfter } from '@/libs/utils/messageUtils.js'
 import type { CommandType } from '@/typings/command.js'
 import {
     ChatInputCommandInteraction,

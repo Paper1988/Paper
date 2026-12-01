@@ -1,6 +1,6 @@
 import Playlist from '@/Structures/Schemas/Playlist.js'
 import { PaperClient } from '@/Structures/classes/PaperClient.js'
-import { deleteMessageAfter } from '@/Systems/Music.js'
+import { deleteMessageAfter } from '@/libs/utils/messageUtils.js'
 import emojis from '@/libs/emoji/emoji.js'
 import type { ButtonType } from '@/typings/component'
 import {
@@ -17,8 +17,8 @@ export default {
         const { customId } = interaction
         const [_, action] = customId.split(':')
 
-        const player = client.moonlink?.players.get(interaction.guildId!)!
-        const currentSong = player.current
+        const player = await client.musicManager?.getPlayer(interaction.guildId!)
+        const currentSong = player?.currentTrack
 
         if (!player || !currentSong) {
             return await interaction
@@ -94,7 +94,7 @@ export default {
                         title: currentSong.title,
                         url: currentSong.uri,
                         duration: currentSong.duration,
-                        thumbnail: currentSong.thumbnail,
+                        thumbnail: currentSong.artworkUrl,
                         uploader: {
                             name: currentSong.author || 'Unknown'
                         }

@@ -1,14 +1,9 @@
 import type { PaperClient } from '@/Structures/classes/PaperClient.js'
-import {
-    clearPlayer,
-    deleteMessageAfter,
-    updateMusicPlayerStatus,
-    validateVoiceChannel
-} from '@/Systems/Music.js'
+import { deleteMessageAfter } from '@/libs/utils/messageUtils.js'
+import MusicController from '@/Systems/Music/MusicController.js'
 import emojis from '@/libs/emoji/emoji.js'
 import type { ButtonType } from '@/typings/component.js'
 import type { ButtonInteraction, GuildMember } from 'discord.js'
-import type { Player } from 'moonlink.js'
 
 export default {
     id: 'stop',
@@ -17,10 +12,11 @@ export default {
         const member = interaction.member! as GuildMember
         const VoiceChannel = member.voice.channel
 
-        if (!(await validateVoiceChannel(interaction, client, VoiceChannel))) return
+        if (!(await MusicController.validateVoiceChannel(interaction, client, VoiceChannel))) return
 
-        const player = client.moonlink?.players.get(interaction.guildId!) as Player
-        if (!player || !player.current) {
+        const music = client.musicManager
+        const player = await music?.getPlayer(interaction.guildId!)
+        if (!music || !player?.currentTrack) {
             return await interaction
                 .editReply({
                     content: `${emojis.warning} | 目前沒有正在播放的音樂!`
@@ -28,11 +24,11 @@ export default {
                 .then(deleteMessageAfter)
         }
 
-        await updateMusicPlayerStatus(player, client, true)
-        clearPlayer(player)
+        await MusicController.updatePlayerStatus(player, client, true)
+        MusicController.clearPlayer(player, client)
 
-        player.stop()
-        player.queue.clear()
+        await music.stop(player.guildId)
+        await music.clearQueue(player.guildId)
 
         return await interaction
             .editReply({

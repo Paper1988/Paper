@@ -9,14 +9,14 @@ import {
     ModalSubmitInteraction,
     StringSelectMenuBuilder
 } from 'discord.js'
-import type { Track } from 'moonlink.js'
+import type { MusicTrack } from '@/Systems/Music/types.js'
 
 export default {
     id: 'addSong',
     async execute(interaction: ModalSubmitInteraction, client: PaperClient) {
         const songName = interaction.fields.getTextInputValue('songName')
 
-        if (!client.moonlink) {
+        if (!client.musicManager) {
             return interaction.reply({
                 content: `${emojis.outage} | 發生未知錯誤`,
                 flags: MessageFlags.Ephemeral
@@ -28,9 +28,9 @@ export default {
                 .setCustomId('addSong')
                 .setPlaceholder('請選擇歌曲')
 
-            const result = await client.moonlink.search({
+            const result = await client.musicManager.search({
                 query: songName,
-                requester: interaction.user
+                requesterId: interaction.user.id
             })
 
             if (!result.tracks.length) {
@@ -42,8 +42,8 @@ export default {
 
             const options = result.tracks
                 .slice(0, 25)
-                .filter((track: Track) => track.uri)
-                .map((track: Track) => {
+                .filter((track: MusicTrack) => track.uri)
+                .map((track: MusicTrack) => {
                     const label =
                         track.title.length > 100
                             ? track.title.substring(0, 97) + '...'

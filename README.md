@@ -17,7 +17,7 @@ Paper is developed as a long-running application with several interconnected com
 
 - A Discord client responsible for events, commands, and interactions.
 - A modular command and event system.
-- A music subsystem powered by Moonlink.js.
+- A music subsystem powered by lavalink-client and NodeLink.
 - MongoDB-backed data persistence.
 - Redis-based caching.
 - An HTTP API built with Fastify.
@@ -42,7 +42,7 @@ The event-oriented design separates the occurrence of an event from the logic th
 
 ### Music Subsystem
 
-The music subsystem integrates Moonlink.js with the Discord client to support music-related functionality.
+The music subsystem integrates lavalink-client and NodeLink with the Discord client to support music-related functionality.
 
 It introduces additional coordination requirements beyond ordinary command handling, including player state, queue operations, asynchronous events, and interactions with external audio nodes.
 
@@ -74,7 +74,7 @@ The project also integrates Sentry-related monitoring components, providing an e
 | TypeScript | Application language and static typing |
 | Node.js | JavaScript runtime |
 | Discord.js | Discord API integration |
-| Moonlink.js | Music player and node integration |
+| lavalink-client / NodeLink | Music player and node integration |
 | Fastify | HTTP API server |
 | MongoDB | Persistent data storage |
 | Mongoose | MongoDB object modeling |

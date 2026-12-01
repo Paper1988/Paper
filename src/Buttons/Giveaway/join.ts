@@ -1,7 +1,7 @@
 import emojis from '@/libs/emoji/emoji.js'
 import Giveaway from '@/Structures/Schemas/Giveaway.js'
 import GiveawayStats from '@/Structures/Schemas/GiveawayStats.js'
-import { deleteMessageAfter } from '@/Systems/Music.js'
+import { deleteMessageAfter } from '@/libs/utils/messageUtils.js'
 import type { ButtonType } from '@/typings/component.js'
 import { ButtonInteraction, EmbedBuilder, GuildMember, MessageFlags } from 'discord.js'
 

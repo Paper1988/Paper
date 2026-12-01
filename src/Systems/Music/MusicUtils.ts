@@ -1,13 +1,13 @@
+import { deleteMessageAfter } from '@/libs/utils/messageUtils.js'
 import emojis from '@/libs/emoji/emoji.js'
 import { Logger } from '@/libs/utils/logger.js'
 import type { PaperClient } from '@/Structures/classes/PaperClient.js'
-import { EmbedBuilder, InteractionResponse, Message } from 'discord.js'
-import { Player, Track } from 'moonlink.js'
+import { EmbedBuilder } from 'discord.js'
+import type { MusicPlayerSnapshot, MusicTrack } from './types.js'
 
 // ==================== Constants ====================
 
 export const PROGRESS_BAR_LENGTH = 22
-export const DEFAULT_DELETE_TIME = 15 * 1000
 export const VOLUME_MAX = 100
 export const VOLUME_MIN = 0
 
@@ -17,7 +17,7 @@ export const VOLUME_MIN = 0
  * 計算進度條更新間隔
  * 直播：每分鐘更新；普通歌曲：每 10 秒更新
  */
-export const getInterval = (track: Track): number => {
+export const getInterval = (track: Pick<MusicTrack, 'isStream'>): number => {
     if (track.isStream) return 60 * 1000
     return 10 * 1000
 }
@@ -84,7 +84,7 @@ export class MusicUtils {
      * 發送隊列訊息的統一函數
      */
     static sendQueueMessage(
-        player: Player,
+        player: Pick<MusicPlayerSnapshot, 'textChannelId'>,
         client: PaperClient,
         content: string,
         color = '#00ff00',
@@ -113,7 +113,7 @@ export class MusicUtils {
     static handleMusicError(
         error: any,
         client: PaperClient,
-        player?: Player,
+        player?: Pick<MusicPlayerSnapshot, 'textChannelId'>,
         context = '音樂播放時發生錯誤'
     ) {
         Logger.error(`${context}:`, error.message)
@@ -130,20 +130,6 @@ export class MusicUtils {
             )?.catch(console.error)
         }
     }
-}
-
-/**
- * 在指定時間後自動刪除訊息
- * 此為通用工具函數，不限於音樂功能，亦被其他模組使用
- */
-export const deleteMessageAfter = (
-    msg: InteractionResponse | Message,
-    time = DEFAULT_DELETE_TIME
-): void => {
-    if (!msg) return
-    setTimeout(() => {
-        msg.delete().catch(() => {})
-    }, time)
 }
 
 export default MusicUtils

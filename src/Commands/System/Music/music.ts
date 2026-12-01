@@ -2,7 +2,7 @@ import { PaperClient } from '@/Structures/classes/PaperClient.js'
 import { cacheGetJson, cacheSetJsonWithTTL } from '@/libs/utils/redis.js'
 import { randomUUID } from 'crypto'
 import { AutocompleteInteraction, SlashCommandBuilder } from 'discord.js'
-import type { SearchResult, Track } from 'moonlink.js'
+import type { MusicSearchResult, MusicTrack } from '@/Systems/Music/types.js'
 
 const CACHE_DURATION = 60 * 1000
 
@@ -168,7 +168,7 @@ export default {
     async autocomplete(interaction: AutocompleteInteraction, client: PaperClient) {
         const value = interaction.options.getFocused().toString().trim()
 
-        if (!client.moonlink) return await interaction.respond([])
+        if (!client.musicManager) return await interaction.respond([])
 
         try {
             if (!value) {
@@ -214,10 +214,10 @@ export default {
                         trendingQuery = 'popular music trending'
                 }
 
-                const trendingResults = (await client.moonlink.search({
+                const trendingResults = (await client.musicManager.search({
                     query: trendingQuery,
-                    requester: interaction.user.id
-                })) as SearchResult
+                    requesterId: interaction.user.id
+                })) as MusicSearchResult
 
                 if (!trendingResults.tracks.length) {
                     return await interaction.respond([])
@@ -299,9 +299,9 @@ export default {
                 return await interaction.respond(filtered)
             }
 
-            const results = await client.moonlink.search({
+            const results = await client.musicManager.search({
                 query: searchTerm,
-                requester: interaction.user.id
+                requesterId: interaction.user.id
             })
 
             if (!results.tracks.length) {
@@ -314,7 +314,7 @@ export default {
             }
 
             const choices = await Promise.all(
-                results.tracks.slice(0, 25).map(async (track: Track) => {
+                results.tracks.slice(0, 25).map(async (track: MusicTrack) => {
                     const token = 'tk_' + randomUUID().replace(/-/g, '').slice(0, 12)
 
                     await cacheSetJsonWithTTL(

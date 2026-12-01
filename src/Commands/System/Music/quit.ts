@@ -1,9 +1,9 @@
 import { PaperClient } from '@/Structures/classes/PaperClient.js'
-import { deleteMessageAfter, validateVoiceChannel } from '@/Systems/Music.js'
+import { deleteMessageAfter } from '@/libs/utils/messageUtils.js'
+import MusicController from '@/Systems/Music/MusicController.js'
 import emojis from '@/libs/emoji/emoji.js'
 import type { SubCommandType } from '@/typings/command.js'
 import { ChatInputCommandInteraction, GuildMember, MessageFlags } from 'discord.js'
-import { Player } from 'moonlink.js'
 
 export default {
     subCommand: 'music.quit',
@@ -11,11 +11,12 @@ export default {
         const member = interaction.member! as GuildMember
         const VoiceChannel = member!.voice.channel
 
-        if (!(await validateVoiceChannel(interaction, client, VoiceChannel))) return
+        if (!(await MusicController.validateVoiceChannel(interaction, client, VoiceChannel))) return
 
-        const player = client.moonlink?.players.get(interaction.guildId!) as Player
+        const music = client.musicManager
+        const player = await music?.getPlayer(interaction.guildId!)
 
-        await player.destroy()
+        if (music && player) await music.destroyPlayer(player.guildId)
 
         await interaction
             .reply({
