@@ -134,5 +134,5 @@ and remains active until the cache is reset or the process restarts.
 
 All source imports of `src/Systems/Music.ts` have been migrated to the
 concrete modules. The shared `deleteMessageAfter` helper now lives in
-`src/libs/utils/messageUtils.ts`. The unused bridge is retained temporarily
-for explicit removal after validation.
+`src/libs/utils/messageUtils.ts`. The unused bridge has been removed after migration; consumers now import
+the concrete modules directly.
