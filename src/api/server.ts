@@ -6,6 +6,7 @@ import Fastify, { type FastifyInstance } from 'fastify'
 import { registerCoreRoutes } from './routes/core.js'
 import { registerGiveawayRoutes } from './routes/giveaways.js'
 import { registerMusicRoutes } from './routes/music.js'
+import { registerResendRoutes } from './routes/resend.js'
 
 export class ApiServer {
     private fastify: FastifyInstance
@@ -17,6 +18,7 @@ export class ApiServer {
         registerCoreRoutes(this.fastify, client)
         registerGiveawayRoutes(this.fastify, client)
         registerMusicRoutes(this.fastify, client)
+        registerResendRoutes(this.fastify)
     }
 
     private setupCors() {
@@ -36,6 +38,9 @@ export class ApiServer {
     private setupAuthentication() {
         this.fastify.addHook('onRequest', async (request, reply) => {
             if (request.method === 'OPTIONS') return
+
+            // This exact POST route authenticates with its own signed raw body.
+            if (request.method === 'POST' && request.url.split('?')[0] === '/webhooks/resend') return
 
             const publicPaths = new Set(['/health', '/api/bot-status'])
             if (publicPaths.has(request.url.split('?')[0] ?? '')) return
