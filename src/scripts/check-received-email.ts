@@ -1,4 +1,5 @@
-import 'dotenv/config'
+import { existsSync } from 'node:fs'
+import dotenv from 'dotenv'
 import { EmailService, EmailServiceError } from '../Systems/EmailService.js'
 
 // Run locally with an ID from a synthetic test email in Resend Receiving.
@@ -6,7 +7,27 @@ import { EmailService, EmailServiceError } from '../Systems/EmailService.js'
 async function main() {
     const emailId = process.argv[2]
     if (!emailId) {
-        console.error('Usage: pnpm exec tsx src/scripts/check-received-email.ts <email-id>')
+        console.error('Usage: pnpm email:check <email-id>')
+        process.exitCode = 1
+        return
+    }
+    // Match Paper's startup convention; existing environment variables take precedence.
+    const envPath = existsSync('.env.local') ? '.env.local' : '.env'
+    if (existsSync(envPath)) {
+        const result = dotenv.config({ path: envPath, quiet: true })
+        if (result.error) {
+            console.error('Unable to read ' + envPath)
+            process.exitCode = 1
+            return
+        }
+    }
+    if (!process.env.RESEND_RECEIVING_API_KEY?.trim()) {
+        console.error('RESEND_RECEIVING_API_KEY is missing or empty (checked ' + envPath + ' and process environment).')
+        process.exitCode = 1
+        return
+    }
+    if (!/^[a-zA-Z0-9_-]{1,128}$/.test(emailId)) {
+        console.error('Invalid email ID format.')
         process.exitCode = 1
         return
     }
@@ -41,7 +62,7 @@ main().catch((error: unknown) => {
     if (error instanceof EmailServiceError) {
         console.error('Email API verification failed:', { status: error.status, retryable: error.retryable })
     } else {
-        console.error('Verification failed. Check the email ID and receiving API key configuration.')
+        console.error('Unexpected verification failure. No email content or credentials logged.')
     }
     process.exitCode = 1
 })
