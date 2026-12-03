@@ -2,9 +2,9 @@ import { createHmac, timingSafeEqual } from 'node:crypto'
 import type { FastifyInstance } from 'fastify'
 
 const WINDOW_SECONDS = 300
-const MAX_SEEN = 10000
+import { MongoEmailEventStore, type EmailEventStore } from '../../Systems/EmailEventStore.js'
 
-export function registerResendRoutes(fastify: FastifyInstance) {
+export function registerResendRoutes(fastify: FastifyInstance, store: EmailEventStore = new MongoEmailEventStore()) {
     // Keep the raw JSON parser scoped to this plugin.
     fastify.register(async (scope) => {
         scope.removeContentTypeParser('application/json')
@@ -15,7 +15,6 @@ export function registerResendRoutes(fastify: FastifyInstance) {
                 done(null, body)
             }
         )
-        const seen = new Map<string, number>()
 
         scope.post('/webhooks/resend', { bodyLimit: 256 * 1024 }, async (request, reply) => {
             const secret = process.env.RESEND_WEBHOOK_SECRET
@@ -67,7 +66,7 @@ export function registerResendRoutes(fastify: FastifyInstance) {
             if (
                 !data ||
                 typeof data.email_id !== 'string' ||
-                !data.email_id ||
+                !/^[a-zA-Z0-9_-]{1,128}$/.test(data.email_id) ||
                 typeof data.from !== 'string' ||
                 typeof data.subject !== 'string' ||
                 !Array.isArray(data.to) ||
@@ -78,15 +77,20 @@ export function registerResendRoutes(fastify: FastifyInstance) {
             if (!data.to.some((to: string) => to.trim().toLowerCase() === recipient)) {
                 return reply.send({ ok: true, ignored: true })
             }
-            // Temporary, process-local deduplication for the connectivity probe only.
-            for (const [emailId, expires] of seen) {
-                if (expires <= now) seen.delete(emailId)
+            try {
+                const result = await store.enqueue({
+                    eventId: id,
+                    providerEmailId: data.email_id,
+                    eventType: 'email.received',
+                    mailbox: recipient
+                })
+                if (result === 'duplicate') return reply.send({ ok: true, duplicate: true })
+                request.log.info('Verified support email event persisted')
+                return reply.send({ ok: true })
+            } catch {
+                request.log.error('Unable to persist support email event')
+                return reply.code(503).send({ message: 'Email event storage unavailable' })
             }
-            if (seen.has(data.email_id)) return reply.send({ ok: true, duplicate: true })
-            if (seen.size >= MAX_SEEN) return reply.code(503).send({ message: 'Webhook busy' })
-            seen.set(data.email_id, now + 86400)
-            request.log.info('Verified support email event received')
-            return reply.send({ ok: true })
         })
     })
 }
