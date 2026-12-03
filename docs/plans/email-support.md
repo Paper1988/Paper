@@ -34,10 +34,10 @@ A lightweight official email inbox for Paper operators, independent of the Disco
 
 ## Live verification
 
-Use an ID from a synthetic test message in Resend Receiving. With the receiving key in the local environment or .env, run:
+Use an ID from a synthetic test message in Resend Receiving. With the receiving key in the process environment, `.env.local` (preferred), or `.env` (fallback), run:
 
 ```sh
-pnpm exec tsx src/scripts/check-received-email.ts <email-id>
+pnpm email:check <email-id>
 ```
 
 The probe only reads email and prints structural metadata, never message content, addresses, header values or credentials. Confirm actual response structure before finalizing schemas. No database writes or outgoing messages.
