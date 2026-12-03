@@ -11,6 +11,7 @@
         "dev": "tsx watch src/index.ts",
         "lint:fix": "eslint ./src --ext .ts --fix",
         "test": "pnpm build && mocha dist/__test__/**/*.test.js --timeout 10000",
+        "email:check": "tsx src/scripts/check-received-email.ts",
         "test:redis": "pnpm build && mocha dist/__test__/redis.test.js --timeout 10000"
     },
     "type": "module",
