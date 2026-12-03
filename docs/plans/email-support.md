@@ -13,9 +13,9 @@ A lightweight official email inbox for Paper operators, independent of the Disco
 - [x] Implement EmailService for inbound retrieval and outbound sending; build and mock tests passed (user-confirmed).
 - [ ] Verify live receiving API response with a synthetic email using the redacted diagnostic script.
 - [ ] Confirm SPF/DKIM/DMARC and provider quotas before production.
-- [ ] Design EmailConversation, EmailMessage and EmailEvent schemas from actual API response.
-- [ ] Persist inbound events durably with unique indexes, retries and recovery; replace process-local deduplication.
-- [ ] Persist email messages and conversation grouping based on Message-ID, In-Reply-To, References and validated participants; avoid cross-conversation disclosure.
+- [x] Design EmailConversation, EmailMessage and EmailEvent schemas from actual API response.
+- [x] Persist inbound events durably with unique indexes, retries and recovery; replace process-local deduplication.
+- [x] Persist email messages and conversation grouping based on Message-ID, In-Reply-To, References and validated participants; avoid cross-conversation disclosure.
 - [ ] Simple inbox processing status, not ticket lifecycle or assignment.
 - [ ] Send acknowledgement with stable idempotency key, loop prevention and spam controls; no replies to automated messages.
 - [ ] Secure configuration, redacted logs, access control, retention and deletion policy.
@@ -45,3 +45,25 @@ The probe only reads email and prints structural metadata, never message content
 ## Boundaries
 
 No Guild Ticket System functionality in this PR. No production rollout until provider verification, durable ingestion, authorization and end-to-end tests pass. Keep existing DNS and deployment settings unchanged during development.
+
+## Manual inbound worker
+
+The worker is deliberately not started by the bot or API server. It may be run only
+against a development MongoDB replica set (MongoDB transactions are required):
+
+```sh
+DATABASE_URI='mongodb://127.0.0.1:27017/paper?replicaSet=rs0' \
+RESEND_RECEIVING_API_KEY='...' \
+pnpm email:worker 100
+```
+
+It atomically claims either a due `pending` event or an expired `processing` lease,
+using a unique lease token. A failed attempt waits 5, 10, 20, then 40 seconds; the
+fifth failed attempt becomes `failed`. Completion of the conversation, message and
+event is one MongoDB transaction. The runner prints only outcome counts, never mail
+content, headers, addresses, provider identifiers, or credentials.
+
+Threading is intentionally conservative: a mail can join a conversation only through
+an explicit `In-Reply-To` or `References` identifier whose existing conversation has
+the same validated mailbox and sender. Subject matching is never used. There is no
+automatic reply, polling loop, or automatic bot startup in this phase.
