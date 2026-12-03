@@ -4,11 +4,12 @@ import EmailMessage from '../Structures/Schemas/EmailMessage.js'
 import type { ReceivedEmail } from './EmailService.js'
 
 const EMAIL_ADDRESS = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/
-const MESSAGE_ID = /<[^<>\s]{1,998}>/g
+const MESSAGE_ID = /<[^<>\s@]+@[^<>\s@]+>/g
 
 export type InboundEmailData = {
     mailbox: string
     participantEmail: string
+    authenticatedSender: boolean
     from: string
     to: string[]
     cc: string[]
@@ -24,13 +25,17 @@ export type InboundEmailData = {
 }
 
 function addressFrom(value: string): string | undefined {
-    const bracketed = value.match(/<([^<>]+)>/)
+    const bracketed = value.match(/^[^<>\r\n]*<([^<>]+)>\s*$/)
     const address = (bracketed?.[1] ?? value).trim().toLowerCase()
     return EMAIL_ADDRESS.test(address) ? address : undefined
 }
 
-function addresses(values: string[]): string[] {
-    return values.map(addressFrom).filter((value): value is string => Boolean(value))
+function addresses(values: unknown): string[] {
+    if (!Array.isArray(values)) return []
+    return values.flatMap((value: unknown) => {
+        const address = typeof value === 'string' ? addressFrom(value) : undefined
+        return address ? [address] : []
+    })
 }
 
 function header(headers: ReceivedEmail['headers'], name: string): string | undefined {
@@ -40,7 +45,7 @@ function header(headers: ReceivedEmail['headers'], name: string): string | undef
 }
 
 function messageIds(value: string | undefined): string[] {
-    return value?.match(MESSAGE_ID) ?? []
+    return (value?.match(MESSAGE_ID) ?? []).filter((id) => id.length <= 998)
 }
 
 /** Converts provider data into the small, validated subset the inbox persists. */
@@ -48,38 +53,41 @@ export function validateInboundEmail(email: ReceivedEmail, mailbox: string): Inb
     const normalizedMailbox = addressFrom(mailbox)
     const participantEmail = addressFrom(email.from)
     const recipients = addresses(email.to)
-    const receivedFor = addresses(email.received_for ?? [])
-    if (
-        !normalizedMailbox ||
-        !participantEmail ||
-        (!recipients.includes(normalizedMailbox) && !receivedFor.includes(normalizedMailbox))
-    ) {
+    const deliveredTo = [...recipients, ...addresses(email.received_for)]
+    if (!normalizedMailbox || !participantEmail || !deliveredTo.includes(normalizedMailbox)) {
         throw new Error('Inbound email mailbox or participant validation failed')
     }
     const occurredAt = new Date(email.created_at)
     if (Number.isNaN(occurredAt.getTime())) throw new Error('Inbound email timestamp is invalid')
 
+    const providerMessageId = (
+        typeof email.message_id === 'string'
+            ? email.message_id
+            : header(email.headers, 'message-id')
+    )?.trim()
     const messageId =
-        typeof email.message_id === 'string' && messageIds(email.message_id).length === 1
-            ? email.message_id.trim()
+        providerMessageId && messageIds(providerMessageId)[0] === providerMessageId
+            ? providerMessageId
             : undefined
-    const inReplyTo = header(email.headers, 'in-reply-to')
+    const inReplyTo = header(email.headers, 'in-reply-to')?.trim()
+    const usableReplyHeader = inReplyTo && inReplyTo.length <= 998 ? inReplyTo : undefined
     const references = messageIds(header(email.headers, 'references'))
     return {
         mailbox: normalizedMailbox,
         participantEmail,
+        authenticatedSender: email.authentication?.dmarc === 'pass',
         from: email.from.trim(),
         to: recipients,
         cc: addresses((header(email.headers, 'cc') ?? '').split(',')),
         replyTo: addresses(email.reply_to),
         subject: email.subject.slice(0, 998),
         messageId,
-        inReplyTo: inReplyTo?.slice(0, 998),
+        inReplyTo: usableReplyHeader,
         references,
         text: email.text,
         html: email.html,
         occurredAt,
-        attachments: email.attachments
+        attachments: email.attachments ?? []
     }
 }
 
@@ -90,27 +98,28 @@ export class EmailConversationService {
      * intentionally never used for threading.
      */
     async findOrCreate(email: InboundEmailData, session: ClientSession): Promise<Types.ObjectId> {
-        const parentIds = [...messageIds(email.inReplyTo), ...email.references]
-        if (parentIds.length) {
-            const parent = await EmailMessage.findOne({
+        const parentIds = email.inReplyTo ? messageIds(email.inReplyTo) : email.references
+        if (email.authenticatedSender && parentIds.length) {
+            const parents = await EmailMessage.aggregate<{ _id: Types.ObjectId }>([
+                {
+                    $match: {
+                        mailbox: email.mailbox,
+                        direction: 'inbound',
+                        messageId: { $in: parentIds }
+                    }
+                },
+                { $group: { _id: '$conversationId' } }
+            ]).session(session)
+            const matches = await EmailConversation.find({
+                _id: { $in: parents.map((parent) => parent._id) },
                 mailbox: email.mailbox,
-                direction: 'inbound',
-                messageId: { $in: parentIds }
+                participantEmail: email.participantEmail
             })
                 .session(session)
-                .select('conversationId')
+                .select('_id')
+                .limit(2)
                 .lean()
-            if (parent) {
-                const conversation = await EmailConversation.findOne({
-                    _id: parent.conversationId,
-                    mailbox: email.mailbox,
-                    participantEmail: email.participantEmail
-                })
-                    .session(session)
-                    .select('_id')
-                    .lean()
-                if (conversation) return conversation._id
-            }
+            if (matches.length === 1 && matches[0]) return matches[0]._id
         }
 
         const [conversation] = await EmailConversation.create(

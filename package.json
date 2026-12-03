@@ -12,7 +12,7 @@
         "lint:fix": "eslint ./src --ext .ts --fix",
         "test": "pnpm build && mocha dist/__test__/**/*.test.js --timeout 10000",
         "email:check": "tsx src/scripts/check-received-email.ts",
-        "email:worker": "tsx src/scripts/run-email-worker.ts",
+        "email:worker": "node --import tsx src/scripts/run-email-worker.ts",
         "test:redis": "pnpm build && mocha dist/__test__/redis.test.js --timeout 10000"
     },
     "type": "module",

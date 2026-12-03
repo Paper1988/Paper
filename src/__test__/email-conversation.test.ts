@@ -40,6 +40,31 @@ describe('EmailConversationService input validation', () => {
         )
     })
 
+    it('uses provider DMARC metadata for sender authentication', () => {
+        assert.equal(validateInboundEmail(base, 'support@example.test').authenticatedSender, false)
+        const verified = {
+            ...base,
+            authentication: { spf: 'pass', dkim: 'pass', dmarc: 'pass' }
+        }
+        assert.equal(
+            validateInboundEmail(verified, 'support@example.test').authenticatedSender,
+            true
+        )
+    })
+
+    it('ignores malformed message identifiers', () => {
+        const result = validateInboundEmail(
+            {
+                ...base,
+                message_id: 'prefix <child@example.test>',
+                headers: { References: '<bad-id> <parent@example.test>' }
+            },
+            'support@example.test'
+        )
+        assert.equal(result.messageId, undefined)
+        assert.deepEqual(result.references, ['<parent@example.test>'])
+    })
+
     it('rejects an invalid sender rather than using a display name as a participant', () => {
         assert.throws(
             () => validateInboundEmail({ ...base, from: 'not an address' }, 'support@example.test'),

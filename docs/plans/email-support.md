@@ -48,22 +48,53 @@ No Guild Ticket System functionality in this PR. No production rollout until pro
 
 ## Manual inbound worker
 
-The worker is deliberately not started by the bot or API server. It may be run only
-against a development MongoDB replica set (MongoDB transactions are required):
+Run the worker against a development MongoDB replica set with synthetic email
+events. The command requires an explicit `DATABASE_URI`. Set the development Resend
+receiving key in `.env.local` or the process environment.
 
 ```sh
-DATABASE_URI='mongodb://127.0.0.1:27017/paper?replicaSet=rs0' \
-RESEND_RECEIVING_API_KEY='...' \
+DATABASE_URI='mongodb://127.0.0.1:27017/paper_email_dev?replicaSet=rs0' \
 pnpm email:worker 100
 ```
 
-It atomically claims either a due `pending` event or an expired `processing` lease,
-using a unique lease token. A failed attempt waits 5, 10, 20, then 40 seconds; the
-fifth failed attempt becomes `failed`. Completion of the conversation, message and
-event is one MongoDB transaction. The runner prints only outcome counts, never mail
-content, headers, addresses, provider identifiers, or credentials.
+The worker creates the existing schema indexes when needed and processes up to
+100 events per invocation by default. It stops when no event is due. Run it
+again after the retry time to process events it put back in the queue. The bot
+and API server do not start the worker, and the worker sends no replies.
 
-Threading is intentionally conservative: a mail can join a conversation only through
-an explicit `In-Reply-To` or `References` identifier whose existing conversation has
-the same validated mailbox and sender. Subject matching is never used. There is no
-automatic reply, polling loop, or automatic bot startup in this phase.
+- Each claim increments the attempt count and sets a unique token with a
+  60-second lease. A subsequent run can reclaim an expired lease. If the fifth
+  lease expires, the event becomes `failed` with code `lease_expired`.
+- Retryable failures wait 5, 10, 20, and 40 seconds. On the fifth attempt, or
+  when the provider marks an error permanent, the event becomes `failed`.
+- The message and conversation changes and the transition to `processed`
+  commit together. The lease must still be current when the event is updated.
+  A replay for an existing provider email in the same mailbox completes the
+  event without adding a second message or marking the conversation unread.
+- An email can join an existing conversation when Resend reports a DMARC pass
+  and its `In-Reply-To`, or `References` when there is no usable direct-reply
+  header, resolves to exactly one conversation for the validated mailbox and
+  sender. Ambiguous references and mail with missing or non-passing DMARC
+  results start a new conversation. Subjects are never used to match threads.
+- The runner prints outcome counts. Review `emailEvents.status` and
+  `lastErrorCode` for details, including exhausted leases recovered during a run.
+  Console output excludes message contents, addresses, provider IDs and credentials.
+
+### Verify against development MongoDB
+
+These tests stub Resend calls and use a randomly named disposable database on
+the specified development replica set. The test connection needs permission
+to create indexes and drop its disposable database.
+
+```sh
+pnpm build
+EMAIL_WORKER_TEST_MONGODB_URI='mongodb://127.0.0.1:27017/?replicaSet=rs0' \
+pnpm exec mocha dist/__test__/email-worker.integration.test.js
+```
+
+For a manual check with Resend, enqueue a synthetic message through the development
+webhook, then run the worker command above against that same development database.
+Verify that the corresponding `emailEvents` row is `processed`, one inbound
+`emailMessages` row exists for the provider ID, and it links to an
+`emailConversations` row in the same mailbox. Resend webhook redelivery and a
+second worker run should preserve the message count.
