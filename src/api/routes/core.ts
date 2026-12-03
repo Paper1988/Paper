@@ -33,10 +33,7 @@ export function registerCoreRoutes(fastify: FastifyInstance, client: PaperClient
                 }
             }
         },
-        async (
-            request: FastifyRequest<{ Querystring: { hours?: string } }>,
-            reply
-        ) => {
+        async (request: FastifyRequest<{ Querystring: { hours?: string } }>, reply) => {
             const hours = request.query.hours === undefined ? 24 : Number(request.query.hours)
             if (!Number.isInteger(hours) || hours < 1 || hours > 168) {
                 return reply.code(400).send({ message: 'hours 必須是 1 到 168 之間的整數' })
@@ -199,7 +196,9 @@ export function registerCoreRoutes(fastify: FastifyInstance, client: PaperClient
             const disabledCommands = request.body?.disabledCommands
             if (
                 !Array.isArray(disabledCommands) ||
-                !disabledCommands.every((command): command is string => typeof command === 'string') ||
+                !disabledCommands.every(
+                    (command): command is string => typeof command === 'string'
+                ) ||
                 new Set(disabledCommands).size !== disabledCommands.length
             ) {
                 return reply.code(400).send({ message: 'disabledCommands 必須是無重複字串陣列' })

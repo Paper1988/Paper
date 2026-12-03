@@ -13,13 +13,7 @@ export class Logger {
 
     static error(error: Error | string, ...args: any[]) {
         if (error instanceof Error) {
-            console.error(
-                chalk.red(
-                    '[ERROR]',
-                    error.stack || error.message,
-                    ...args
-                )
-            )
+            console.error(chalk.red('[ERROR]', error.stack || error.message, ...args))
             Sentry.captureException(error)
         } else {
             console.error(chalk.red('[ERROR]', error, ...args))

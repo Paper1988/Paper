@@ -40,7 +40,8 @@ export class ApiServer {
             if (request.method === 'OPTIONS') return
 
             // This exact POST route authenticates with its own signed raw body.
-            if (request.method === 'POST' && request.url.split('?')[0] === '/webhooks/resend') return
+            if (request.method === 'POST' && request.url.split('?')[0] === '/webhooks/resend')
+                return
 
             const publicPaths = new Set(['/health', '/api/bot-status'])
             if (publicPaths.has(request.url.split('?')[0] ?? '')) return

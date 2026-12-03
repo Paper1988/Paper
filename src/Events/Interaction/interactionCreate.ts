@@ -38,7 +38,8 @@ export default {
         try {
             if (await checkBlacklist(interaction)) return
 
-            if (interaction.isChatInputCommand()) return await handleSlashCommand(interaction, client)
+            if (interaction.isChatInputCommand())
+                return await handleSlashCommand(interaction, client)
             if (interaction.isButton()) return await handleButton(interaction, client)
             if (interaction.isModalSubmit()) return await handleModal(interaction, client)
             if (
@@ -47,8 +48,10 @@ export default {
                 interaction.isRoleSelectMenu() ||
                 interaction.isChannelSelectMenu() ||
                 interaction.isMentionableSelectMenu()
-            ) return await handleSelectMenu(interaction, client)
-            if (interaction.isContextMenuCommand()) return await handleContextMenu(interaction, client)
+            )
+                return await handleSelectMenu(interaction, client)
+            if (interaction.isContextMenuCommand())
+                return await handleContextMenu(interaction, client)
             if (interaction.isAutocomplete()) return await handleAutocomplete(interaction, client)
         } catch (error) {
             await handleInteractionError(error, interaction)
@@ -90,7 +93,10 @@ async function handleSlashCommand(interaction: ChatInputCommandInteraction, clie
             }
         } catch (error) {
             Logger.error('讀取伺服器指令設定失敗:', error)
-            return interactionUtils.sendErrorResponse(interaction, '讀取伺服器設定失敗，請稍後再試。')
+            return interactionUtils.sendErrorResponse(
+                interaction,
+                '讀取伺服器設定失敗，請稍後再試。'
+            )
         }
     }
 
@@ -124,7 +130,10 @@ async function handleSlashCommand(interaction: ChatInputCommandInteraction, clie
             : `${interaction.commandName}.${subCommand}`
         const subCommandFile = client.subCommands.get(key)
         if (!subCommandFile) {
-            return interactionUtils.sendErrorResponse(interaction, CONFIG.MESSAGES.COMMAND_NOT_FOUND)
+            return interactionUtils.sendErrorResponse(
+                interaction,
+                CONFIG.MESSAGES.COMMAND_NOT_FOUND
+            )
         }
         await subCommandFile.execute(interaction, client)
     } else {
@@ -186,7 +195,10 @@ async function handleContextMenu(
     const menu = client.contextMenus.get(interaction.commandName)
 
     if (!menu) {
-        return interactionUtils.sendErrorResponse(interaction, CONFIG.MESSAGES.CONTEXT_MENU_NOT_FOUND)
+        return interactionUtils.sendErrorResponse(
+            interaction,
+            CONFIG.MESSAGES.CONTEXT_MENU_NOT_FOUND
+        )
     }
 
     await menu.execute(interaction, client)

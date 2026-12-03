@@ -209,8 +209,7 @@ export class MusicService {
             : MusicService.generateProgressBar(currentPosition, songDuration, barLength)
 
         const voiceChannel = client.channels.cache.get(player.voiceChannelId) as
-            | VoiceChannel
-            | undefined
+            VoiceChannel | undefined
 
         return {
             embeds: [
@@ -222,8 +221,7 @@ export class MusicService {
                     .setAuthor({
                         name: client.users.cache.get(track.requester)?.username ?? '未知用戶',
                         iconURL:
-                            client.users.cache.get(track.requester)?.displayAvatarURL() ??
-                            undefined
+                            client.users.cache.get(track.requester)?.displayAvatarURL() ?? undefined
                     })
                     .addFields(
                         {

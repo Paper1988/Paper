@@ -26,21 +26,35 @@ describe('Resend webhook', () => {
         else process.env.RESEND_INBOUND_ADDRESS = oldRecipient
     })
 
-    const payload = (to = recipient) => JSON.stringify({
-        type: 'email.received',
-        data: { email_id: 'email-1', from: 'sender@example.test', to: [to], subject: 'Test' }
-    }, null, 2)
+    const payload = (to = recipient) =>
+        JSON.stringify(
+            {
+                type: 'email.received',
+                data: {
+                    email_id: 'email-1',
+                    from: 'sender@example.test',
+                    to: [to],
+                    subject: 'Test'
+                }
+            },
+            null,
+            2
+        )
 
     function send(body: string, options: { invalid?: boolean; stale?: boolean } = {}) {
         const id = 'msg_test'
         const timestamp = String(Math.floor(Date.now() / 1000) - (options.stale ? 600 : 0))
         const signature = createHmac('sha256', key)
-            .update(id + '.' + timestamp + '.' + body).digest('base64')
+            .update(id + '.' + timestamp + '.' + body)
+            .digest('base64')
         return app.inject({
-            method: 'POST', url: '/webhooks/resend', payload: body,
+            method: 'POST',
+            url: '/webhooks/resend',
+            payload: body,
             headers: {
                 'content-type': 'application/json',
-                'svix-id': id, 'svix-timestamp': timestamp,
+                'svix-id': id,
+                'svix-timestamp': timestamp,
                 'svix-signature': 'v1,' + (options.invalid ? 'invalid' : signature)
             }
         })

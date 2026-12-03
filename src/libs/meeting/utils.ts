@@ -160,7 +160,8 @@ function calculateMultiChoiceResults(
         })
         .sort((a, b) => b.count - a.count)
 
-    const winner = optionResults[0] && optionResults[0].count > 0 ? optionResults[0].option : undefined
+    const winner =
+        optionResults[0] && optionResults[0].count > 0 ? optionResults[0].option : undefined
 
     return {
         totalVotes,
@@ -212,7 +213,8 @@ function calculateRankedResults(
         result.position = index + 1
     })
 
-    const winner = rankedResults[0] && rankedResults[0].score > 0 ? rankedResults[0].option : undefined
+    const winner =
+        rankedResults[0] && rankedResults[0].score > 0 ? rankedResults[0].option : undefined
 
     return {
         totalVotes,

@@ -1,8 +1,8 @@
 allowBuilds:
-  '@discordjs/opus': false
-  canvas: false
-  esbuild: true
-  node-opus: false
-  ref: true
-  sharp: true
-  unrs-resolver: true
+    '@discordjs/opus': false
+    canvas: false
+    esbuild: true
+    node-opus: false
+    ref: true
+    sharp: true
+    unrs-resolver: true

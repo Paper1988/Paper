@@ -27,11 +27,11 @@ export async function checkExpiringPolls(client: PaperClient) {
 
                 // Update poll message if it exists
                 if (poll.messageId) {
-                    const channel = await client.channels.fetch(
-                        poll.meetingId ?
-                            (await PollRepository.getMeetingChannelId(poll.meetingId)) || ''
+                    const channel = (await client.channels.fetch(
+                        poll.meetingId
+                            ? (await PollRepository.getMeetingChannelId(poll.meetingId)) || ''
                             : ''
-                    ) as TextChannel
+                    )) as TextChannel
 
                     if (channel && channel.isTextBased()) {
                         try {
@@ -40,7 +40,10 @@ export async function checkExpiringPolls(client: PaperClient) {
                                 const closedPoll = await PollRepository.getPollById(poll.pollId)
                                 if (closedPoll) {
                                     const results = calculatePollResults(closedPoll)
-                                    const pollEmbed = MeetingRenderer.renderPollEmbed(closedPoll, results)
+                                    const pollEmbed = MeetingRenderer.renderPollEmbed(
+                                        closedPoll,
+                                        results
+                                    )
 
                                     await pollMessage.edit({
                                         embeds: [pollEmbed],
@@ -56,7 +59,6 @@ export async function checkExpiringPolls(client: PaperClient) {
 
                 // Send notification about poll closing
                 await sendPollClosedNotification(client, poll)
-
             } catch (error) {
                 console.error(`Error closing poll ${poll.pollId}:`, error)
             }
@@ -79,7 +81,7 @@ async function sendPollClosedNotification(client: PaperClient, poll: any) {
             return
         }
 
-        const channel = await client.channels.fetch(channelId) as TextChannel
+        const channel = (await client.channels.fetch(channelId)) as TextChannel
         if (!channel || !channel.isTextBased()) {
             return
         }

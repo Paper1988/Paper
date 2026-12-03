@@ -131,8 +131,7 @@ export class MusicRenderer {
             : MusicUtils.generateProgressBar(currentPosition, songDuration, barLength)
 
         const voiceChannel = client.channels.cache.get(player.voiceChannelId) as
-            | VoiceChannel
-            | undefined
+            VoiceChannel | undefined
 
         return {
             embeds: [
