@@ -64,7 +64,7 @@ export class EmailWorker {
                 },
                 $inc: { attempts: 1 }
             },
-            { new: true, sort: { createdAt: 1, _id: 1 }, writeConcern: majorityWrite }
+            { returnDocument: 'after', sort: { createdAt: 1, _id: 1 }, writeConcern: majorityWrite }
         ).exec()
     }
 

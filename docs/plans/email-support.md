@@ -84,7 +84,9 @@ and API server do not start the worker, and the worker sends no replies.
 
 These tests stub Resend calls and use a randomly named disposable database on
 the specified development replica set. The test connection needs permission
-to create indexes and drop its disposable database.
+to read and write data, create indexes, and drop the test collections. For
+an Atlas development cluster, use its connection string in
+`EMAIL_WORKER_TEST_MONGODB_URI`.
 
 ```sh
 pnpm build

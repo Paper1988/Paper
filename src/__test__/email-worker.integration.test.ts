@@ -10,7 +10,7 @@ import { EmailWorker } from '../Systems/EmailWorker.js'
 
 const uri = process.env.EMAIL_WORKER_TEST_MONGODB_URI
 const mailbox = 'support@example.test'
-const dbName = 'paper_email_worker_test_' + randomUUID().replaceAll('-', '')
+const dbName = 'email_' + randomUUID().replaceAll('-', '')
 
 function received(id: string, fields: Partial<ReceivedEmail> = {}): ReceivedEmail {
     return {
@@ -32,7 +32,7 @@ function received(id: string, fields: Partial<ReceivedEmail> = {}): ReceivedEmai
 
 const describeMongo = uri ? describe : describe.skip
 describeMongo('EmailWorker with development MongoDB', function () {
-    this.timeout(20000)
+    this.timeout(120_000)
     const store = new MongoEmailEventStore()
     const delivery = {
         getReceivedEmail: async (id: string) => received(id)
@@ -53,7 +53,7 @@ describeMongo('EmailWorker with development MongoDB', function () {
             dbName,
             autoCreate: false,
             autoIndex: false,
-            serverSelectionTimeoutMS: 5000
+            serverSelectionTimeoutMS: 15_000
         })
         const topology = await mongoose.connection.db!.admin().command({ hello: 1 })
         assert.ok(topology.setName, 'Use a development MongoDB replica set')
@@ -70,7 +70,13 @@ describeMongo('EmailWorker with development MongoDB', function () {
 
     after(async () => {
         try {
-            if (mongoose.connection.readyState === 1) await mongoose.connection.dropDatabase()
+            if (mongoose.connection.readyState === 1) {
+                await Promise.all([
+                    EmailEvent.collection.drop(),
+                    EmailMessage.collection.drop(),
+                    EmailConversation.collection.drop()
+                ])
+            }
         } finally {
             await mongoose.disconnect()
         }
@@ -176,44 +182,83 @@ describeMongo('EmailWorker with development MongoDB', function () {
     })
 
     it('isolates different participants and mailboxes and refuses ambiguous references', async () => {
-        async function process(id: string, fields: Partial<ReceivedEmail>, to = mailbox) {
-            await enqueue(id, to)
-            const current = new EmailWorker({
-                getReceivedEmail: async () => received(id, { to: [to], ...fields })
+        const inbox = new Map<string, ReceivedEmail>()
+        const worker = new EmailWorker({
+            getReceivedEmail: async (id) => {
+                const email = inbox.get(id)
+                assert.ok(email)
+                return email
+            }
+        })
+
+        async function processBatch(batch: { email: ReceivedEmail; mailbox?: string }[]) {
+            for (const { email } of batch) inbox.set(email.id, email)
+            await EmailEvent.insertMany(
+                batch.map(({ email, mailbox: to = mailbox }) => ({
+                    eventId: 'event-' + email.id,
+                    providerEmailId: email.id,
+                    eventType: 'email.received',
+                    mailbox: to
+                }))
+            )
+            const results = await Promise.all(batch.map(() => worker.processNext()))
+            assert.deepEqual(
+                results,
+                batch.map(() => 'processed')
+            )
+            const messages = await EmailMessage.find({
+                providerEmailId: { $in: batch.map(({ email }) => email.id) }
             })
-            assert.equal(await current.processNext(), 'processed')
-            return (
-                await EmailMessage.findOne({ providerEmailId: id }).orFail()
-            ).conversationId.toString()
+                .select('providerEmailId conversationId')
+                .lean()
+            assert.equal(messages.length, batch.length)
+            return new Map(
+                messages.map((message) => [
+                    message.providerEmailId,
+                    message.conversationId.toString()
+                ])
+            )
         }
 
-        const root = await process('root', {})
-        const replyHeaders = { 'In-Reply-To': '<root@example.test>' }
-        assert.equal(await process('reply', { headers: replyHeaders }), root)
-        assert.notEqual(
-            await process('unauthenticated', {
-                headers: replyHeaders,
-                authentication: null
-            }),
-            root
-        )
-        assert.notEqual(
-            await process('different-sender', {
-                headers: replyHeaders,
-                from: 'different@example.test'
-            }),
-            root
-        )
-        assert.notEqual(
-            await process('different-mailbox', { headers: replyHeaders }, 'other@example.test'),
-            root
-        )
-        const second = await process('second-root', {})
+        const roots = await processBatch([
+            { email: received('root') },
+            { email: received('second-root') }
+        ])
+        const root = roots.get('root')
+        const second = roots.get('second-root')
+        assert.ok(root && second)
         assert.notEqual(second, root)
-        const ambiguous = await process('ambiguous', {
-            headers: { References: '<root@example.test> <second-root@example.test>' }
-        })
-        assert.ok(![root, second].includes(ambiguous))
+        const replyHeaders = { 'In-Reply-To': '<root@example.test>' }
+        const otherMailbox = 'other@example.test'
+        const replies = await processBatch([
+            { email: received('reply', { headers: replyHeaders }) },
+            { email: received('unauthenticated', { headers: replyHeaders, authentication: null }) },
+            {
+                email: received('different-sender', {
+                    headers: replyHeaders,
+                    from: 'different@example.test'
+                })
+            },
+            {
+                email: received('different-mailbox', { headers: replyHeaders, to: [otherMailbox] }),
+                mailbox: otherMailbox
+            },
+            {
+                email: received('ambiguous', {
+                    headers: { References: '<root@example.test> <second-root@example.test>' }
+                })
+            }
+        ])
+        assert.equal(replies.get('reply'), root)
+        for (const id of [
+            'unauthenticated',
+            'different-sender',
+            'different-mailbox',
+            'ambiguous'
+        ]) {
+            const conversation = replies.get(id)
+            assert.ok(conversation && ![root, second].includes(conversation))
+        }
     })
 
     it('does not retry a permanent provider failure', async () => {
