@@ -1,34 +1,47 @@
-# Official Email Support — proposed requirements
+# Official Email Support
 
-Status: planning only. P0 = MVP, P1 = product completeness, P2 = later enhancements. No runtime implementation in this PR yet.
+Status: implementation in progress. P0 = MVP, P1 = product completeness, P2 = later enhancements.
 
 ## Scope
 
-Paper-owned support, privacy and security mailboxes; not guild-owned tickets. Preserve existing ImprovMX forwarding to Proton Mail. Evaluate Resend inbound via a separate forwarding destination and outbound API. Verify provider plan limits, routing, sender authentication and real delivery before implementation; no DNS changes in this PR.
+A lightweight official email inbox for Paper operators, independent of the Discord Guild Ticket System (PR #12). No shared schemas, services, permission model, lifecycle or release dependency. Preserve ImprovMX forwarding to Proton Mail and Resend inbound/outbound. Do not expose official mail to guild administrators.
 
 ## P0
 
-- [ ] Verify inbound routing, outbound domain authentication (SPF/DKIM/DMARC), quotas and sender/reply-to configuration.
-- [ ] Receive and validate signed webhook events; fetch message body safely; normalize sender, recipients, subject, text and headers.
-- [ ] Persist official cases and messages, unique case IDs, categories (support/privacy/security), status and timestamps.
-- [ ] Thread replies using Message-ID, In-Reply-To, References and validated case correlation; avoid cross-case disclosure.
-- [ ] Send acknowledgement once per new case; provide manual reply workflow restricted to authorized Paper operators.
-- [ ] Durable idempotency, retry/backoff, delivery failure tracking, loop prevention (auto-submitted, bounces, bulk mail), spam/rate limits.
-- [ ] Secure secret configuration, access control, audit events, redacted logs, retention/deletion policy and safe rendering.
-- [ ] Test duplicate events, spoofed events, threading, forwarding, failure recovery and end-to-end delivery.
+- [x] Verify basic inbound forwarding and outbound delivery (user-confirmed).
+- [x] Implement signed webhook connectivity probe and verify real events locally (user-confirmed).
+- [x] Implement EmailService for inbound retrieval and outbound sending; build and mock tests passed (user-confirmed).
+- [ ] Verify live receiving API response with a synthetic email using the redacted diagnostic script.
+- [ ] Confirm SPF/DKIM/DMARC and provider quotas before production.
+- [ ] Design EmailConversation, EmailMessage and EmailEvent schemas from actual API response.
+- [ ] Persist inbound events durably with unique indexes, retries and recovery; replace process-local deduplication.
+- [ ] Persist email messages and conversation grouping based on Message-ID, In-Reply-To, References and validated participants; avoid cross-conversation disclosure.
+- [ ] Simple inbox processing status, not ticket lifecycle or assignment.
+- [ ] Send acknowledgement with stable idempotency key, loop prevention and spam controls; no replies to automated messages.
+- [ ] Secure configuration, redacted logs, access control, retention and deletion policy.
+- [ ] End-to-end testing, duplicate events, spoofed events, threading and failure recovery.
 
 ## P1
 
-- [ ] Official admin dashboard: inbox, filters/search, conversation view, reply, status, assignment, priority, internal notes.
-- [ ] Attachment limits, malware/type checks, private storage and authorized downloads.
-- [ ] Discord staff notifications with minimal sensitive data.
-- [ ] Localized reply templates, privacy/security routing and restricted access, data export/deletion workflows.
+- [ ] Official operator dashboard API and inbox UI: search, filters, conversation view, manual reply and processing status.
+- [ ] Safe HTML rendering; attachment limits, private storage, authorized access and malware checks.
+- [ ] Optional localized reply templates, minimal-data notifications and privacy/security mailbox routing.
 - [ ] Delivery/bounce visibility and operational alerts.
 
 ## P2
 
-- [ ] Response/resolution metrics, reminders, SLA targets, optional classification and feedback.
+- [ ] Basic mail volume and response metrics, optional categorization and reminders.
 
-## Boundaries and acceptance
+## Live verification
 
-Official mail data must never be exposed to guild administrators. No automatic replies to automated messages or unverified webhook events. No production rollout until provider and end-to-end checks pass. Reuse existing TypeScript/Fastify/MongoDB conventions after inspecting code; shared abstractions with guild tickets are optional, not a dependency. Dashboard repository integration to be scoped separately if necessary. No production code, credentials, DNS or deployment changes in this planning commit.
+Use an ID from a synthetic test message in Resend Receiving. With the receiving key in the local environment or .env, run:
+
+```sh
+pnpm exec tsx src/scripts/check-received-email.ts <email-id>
+```
+
+The probe only reads email and prints structural metadata, never message content, addresses, header values or credentials. Confirm actual response structure before finalizing schemas. No database writes or outgoing messages.
+
+## Boundaries
+
+No Guild Ticket System functionality in this PR. No production rollout until provider verification, durable ingestion, authorization and end-to-end tests pass. Keep existing DNS and deployment settings unchanged during development.
