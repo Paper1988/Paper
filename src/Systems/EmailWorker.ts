@@ -38,9 +38,15 @@ export class EmailWorker {
     ) {}
 
     /** Atomically claims due work and also recovers an expired lease. */
-    async claimOne(now = new Date()): Promise<ClaimedEmailEvent | null> {
+    async claimOne(now = new Date(), providerEmailId?: string): Promise<ClaimedEmailEvent | null> {
+        const target = providerEmailId === undefined ? {} : { providerEmailId }
         await EmailEvent.updateMany(
-            { status: 'processing', leaseUntil: { $lte: now }, attempts: { $gte: MAX_ATTEMPTS } },
+            {
+                ...target,
+                status: 'processing',
+                leaseUntil: { $lte: now },
+                attempts: { $gte: MAX_ATTEMPTS }
+            },
             {
                 $set: { status: 'failed', lastErrorCode: 'lease_expired' },
                 $unset: { leaseToken: 1, leaseUntil: 1 }
@@ -50,6 +56,7 @@ export class EmailWorker {
         const leaseToken = randomUUID()
         return EmailEvent.findOneAndUpdate(
             {
+                ...target,
                 attempts: { $lt: MAX_ATTEMPTS },
                 $or: [
                     { status: 'pending', nextRetryAt: { $lte: now } },
@@ -68,9 +75,9 @@ export class EmailWorker {
         ).exec()
     }
 
-    async processNext(): Promise<WorkerResult> {
+    async processNext(providerEmailId?: string): Promise<WorkerResult> {
         await this.ensureIndexes()
-        const event = await this.claimOne()
+        const event = await this.claimOne(new Date(), providerEmailId)
         if (!event) return 'idle'
         try {
             const received = await this.emailService.getReceivedEmail(event.providerEmailId)
@@ -84,7 +91,10 @@ export class EmailWorker {
     }
 
     /** Processes a bounded batch for the manual runner; this never starts itself. */
-    async runUntilIdle(limit = 100): Promise<Record<WorkerResult, number>> {
+    async runUntilIdle(
+        limit = 100,
+        providerEmailId?: string
+    ): Promise<Record<WorkerResult, number>> {
         const results: Record<WorkerResult, number> = {
             processed: 0,
             idle: 0,
@@ -93,7 +103,7 @@ export class EmailWorker {
             failed: 0
         }
         for (let index = 0; index < limit; index++) {
-            const result = await this.processNext()
+            const result = await this.processNext(providerEmailId)
             results[result]++
             if (result === 'idle') break
         }

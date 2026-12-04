@@ -35,13 +35,16 @@ function reportFailure(stage: Stage, error: unknown) {
 }
 
 async function main() {
-    const checkOnly = process.argv[2] === '--check'
-    const limit = checkOnly ? 0 : Number(process.argv[2] ?? '100')
-    if (
-        (!checkOnly && (!Number.isInteger(limit) || limit < 1 || limit > 1000)) ||
-        process.argv.length > 3
-    ) {
-        console.error('Usage: pnpm email:worker [1-1000 | --check]')
+    const [mode = '100', emailId, ...extraArgs] = process.argv.slice(2)
+    const checkOnly = mode === '--check'
+    const targeted = mode === '--email-id'
+    const limit = targeted ? 1 : Number(mode)
+    const invalid = targeted
+        ? !emailId || !/^[a-zA-Z0-9_-]{1,128}$/.test(emailId) || extraArgs.length > 0
+        : emailId !== undefined ||
+          (!checkOnly && (!Number.isInteger(limit) || limit < 1 || limit > 1000))
+    if (invalid) {
+        console.error('Usage: pnpm email:worker [1-1000 | --check | --email-id <Resend email ID>]')
         process.exitCode = 1
         return
     }
@@ -91,7 +94,7 @@ async function main() {
         }
 
         stage = 'process events'
-        const results = await new EmailWorker().runUntilIdle(limit)
+        const results = await new EmailWorker().runUntilIdle(limit, targeted ? emailId : undefined)
         console.log(JSON.stringify(results))
     } catch (error) {
         reportFailure(stage, error)

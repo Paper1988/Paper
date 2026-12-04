@@ -64,6 +64,16 @@ To check connectivity and MongoDB topology before processing events, add
 `--check` in place of the batch size. This check skips indexes, queue processing,
 and Resend, and uses the same explicit development `DATABASE_URI`.
 
+To process one specific synthetic email, use its Email ID from Resend Receiving:
+
+```sh
+DATABASE_URI="$PAPER_DEV_MONGODB_URI" node --import tsx src/scripts/run-email-worker.ts --email-id '<Resend email ID>'
+```
+
+The runner only considers that event, including for expired-lease recovery. An
+`idle` result means the selected event is absent or currently ineligible.
+Batch mode continues to claim the oldest eligible events first.
+
 The worker creates the existing schema indexes when needed and processes up to
 100 events per invocation by default. It stops when no event is due. Run it
 again after the retry time to process events it put back in the queue. The bot

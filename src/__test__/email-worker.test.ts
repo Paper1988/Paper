@@ -68,3 +68,31 @@ describe('EmailWorker failure handling', () => {
         assert.equal(await worker.processNext(), 'lost-lease')
     })
 })
+
+describe('EmailWorker targeted mode', () => {
+    afterEach(() => mock.restoreAll())
+
+    it('restricts lease recovery and the claim to the selected provider email', async () => {
+        for (const model of [EmailEvent, EmailConversation, EmailMessage]) {
+            mock.method(model, 'createIndexes', async () => undefined)
+        }
+        const sweep = mock.fn(async (_filter: { providerEmailId?: string }) => undefined)
+        const claim = mock.fn((_filter: { providerEmailId?: string }) => ({
+            exec: async () => null
+        }))
+        mock.method(EmailEvent, 'updateMany', sweep)
+        mock.method(EmailEvent, 'findOneAndUpdate', claim)
+        const getReceivedEmail = mock.fn(async () => {
+            throw new Error('An ineligible event should not reach Resend')
+        })
+        const worker = new EmailWorker({ getReceivedEmail })
+
+        const results = await worker.runUntilIdle(1, 'new-email')
+        assert.equal(results.idle, 1)
+        assert.equal(sweep.mock.calls.length, 1)
+        assert.equal(claim.mock.calls.length, 1)
+        assert.equal(sweep.mock.calls[0]!.arguments[0].providerEmailId, 'new-email')
+        assert.equal(claim.mock.calls[0]!.arguments[0].providerEmailId, 'new-email')
+        assert.equal(getReceivedEmail.mock.calls.length, 0)
+    })
+})
