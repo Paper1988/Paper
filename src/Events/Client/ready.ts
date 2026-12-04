@@ -70,6 +70,7 @@ export default {
         }
 
         mongoose.set('strictQuery', false)
+        client.startEmailWorker()
         await connectToDB()
 
         try {

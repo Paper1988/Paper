@@ -46,6 +46,25 @@ The probe only reads email and prints structural metadata, never message content
 
 No Guild Ticket System functionality in this PR. No production rollout until provider verification, durable ingestion, authorization and end-to-end tests pass. Keep existing DNS and deployment settings unchanged during development.
 
+## Automatic inbound worker
+
+Set `EMAIL_WORKER_ENABLED=true` and configure `RESEND_RECEIVING_API_KEY` in
+Paper's environment to enable automatic processing. It defaults to disabled.
+Paper uses its existing MongoDB connection to the `Js` database, on a replica
+set or sharded cluster. The receiving key is required. The webhook can still
+enqueue events while automatic processing is disabled.
+
+The worker begins on MongoDB readiness. It processes one event at a time and
+waits five seconds after an idle or failed poll, or while MongoDB is disconnected.
+It resumes when the connection recovers. Poll failures log a fixed warning and
+do not block the Discord bot. Event outcomes and safe error codes remain in
+`emailEvents`.
+
+On shutdown, including `SIGINT` and `SIGTERM`, the worker cancels polling and
+lets any current operation finish. Paper allows up to 25 seconds for signal
+shutdown. If the process is terminated before completion, the next worker run
+can recover the event after its lease expires.
+
 ## Manual inbound worker
 
 Run the worker against a development MongoDB replica set with synthetic email
@@ -76,8 +95,8 @@ Batch mode continues to claim the oldest eligible events first.
 
 The worker creates the existing schema indexes when needed and processes up to
 100 events per invocation by default. It stops when no event is due. Run it
-again after the retry time to process events it put back in the queue. The bot
-and API server do not start the worker, and the worker sends no replies.
+again after the retry time to process events it put back in the queue. Neither
+manual nor automatic processing sends replies.
 
 - Each claim increments the attempt count and sets a unique token with a
   60-second lease. A subsequent run can reclaim an expired lease. If the fifth
