@@ -49,11 +49,14 @@ No Guild Ticket System functionality in this PR. No production rollout until pro
 ## Manual inbound worker
 
 Run the worker against a development MongoDB replica set with synthetic email
-events. The command requires an explicit `DATABASE_URI`. Set the development Resend
-receiving key in `.env.local` or the process environment.
+events. The command requires an explicit `DATABASE_URI`. When testing with the
+Paper API, use the same development cluster and include `/Js` in the URI.
+Paper opens `Js` explicitly at startup. The worker selects the database from
+its URI, which defaults to `test` if the path is empty. Set the development
+Resend receiving key in `.env.local` or the process environment.
 
 ```sh
-DATABASE_URI='mongodb://127.0.0.1:27017/paper_email_dev?replicaSet=rs0' \
+DATABASE_URI='mongodb://127.0.0.1:27017/Js?replicaSet=rs0' \
 pnpm email:worker 100
 ```
 
