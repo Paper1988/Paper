@@ -1,5 +1,5 @@
 import type { PaperClient } from '@/Structures/classes/PaperClient.js'
-import type { FastifyInstance, FastifyRequest } from 'fastify'
+import type { FastifyInstance } from 'fastify'
 import { authorizeGuildManager } from '../authorization.js'
 
 export function registerMusicRoutes(fastify: FastifyInstance, client: PaperClient) {
@@ -16,11 +16,10 @@ export function registerMusicRoutes(fastify: FastifyInstance, client: PaperClien
         return player
     }
 
-    fastify.route<MusicParams>({
-        method: 'GET',
-        url: '/api/guilds/:guildId/music/queue',
-        config: { rateLimit: musicRouteRateLimit },
-        handler: async (request, reply) => {
+    fastify.get<MusicParams>(
+        '/api/guilds/:guildId/music/queue',
+        { config: { rateLimit: musicRouteRateLimit } },
+        async (request, reply) => {
             const { guildId } = request.params
             if (!(await authorizeGuildManager(client, request, reply, guildId))) return
             const player = getPlayer(guildId)
@@ -52,13 +51,12 @@ export function registerMusicRoutes(fastify: FastifyInstance, client: PaperClien
                 }))
             })
         }
-    })
+    )
 
-    fastify.route<MusicParams>({
-        method: 'POST',
-        url: '/api/guilds/:guildId/music/skip',
-        config: { rateLimit: musicRouteRateLimit },
-        handler: async (request, reply) => {
+    fastify.post<MusicParams>(
+        '/api/guilds/:guildId/music/skip',
+        { config: { rateLimit: musicRouteRateLimit } },
+        async (request, reply) => {
             const { guildId } = request.params
             if (!(await authorizeGuildManager(client, request, reply, guildId))) return
             const player = getPlayer(guildId)
@@ -70,13 +68,12 @@ export function registerMusicRoutes(fastify: FastifyInstance, client: PaperClien
             await player.skip()
             reply.send({ ok: true })
         }
-    })
+    )
 
-    fastify.route<MusicParams>({
-        method: 'POST',
-        url: '/api/guilds/:guildId/music/pause',
-        config: { rateLimit: musicRouteRateLimit },
-        handler: async (request, reply) => {
+    fastify.post<MusicParams>(
+        '/api/guilds/:guildId/music/pause',
+        { config: { rateLimit: musicRouteRateLimit } },
+        async (request, reply) => {
             const { guildId } = request.params
             if (!(await authorizeGuildManager(client, request, reply, guildId))) return
             const player = getPlayer(guildId)
@@ -92,13 +89,12 @@ export function registerMusicRoutes(fastify: FastifyInstance, client: PaperClien
             await player.pause()
             reply.send({ ok: true })
         }
-    })
+    )
 
-    fastify.route<MusicParams>({
-        method: 'POST',
-        url: '/api/guilds/:guildId/music/resume',
-        config: { rateLimit: musicRouteRateLimit },
-        handler: async (request, reply) => {
+    fastify.post<MusicParams>(
+        '/api/guilds/:guildId/music/resume',
+        { config: { rateLimit: musicRouteRateLimit } },
+        async (request, reply) => {
             const { guildId } = request.params
             if (!(await authorizeGuildManager(client, request, reply, guildId))) return
             const player = getPlayer(guildId)
@@ -114,13 +110,12 @@ export function registerMusicRoutes(fastify: FastifyInstance, client: PaperClien
             await player.resume()
             reply.send({ ok: true })
         }
-    })
+    )
 
-    fastify.route<MusicParams>({
-        method: 'DELETE',
-        url: '/api/guilds/:guildId/music/queue',
-        config: { rateLimit: musicRouteRateLimit },
-        handler: async (request, reply) => {
+    fastify.delete<MusicParams>(
+        '/api/guilds/:guildId/music/queue',
+        { config: { rateLimit: musicRouteRateLimit } },
+        async (request, reply) => {
             const { guildId } = request.params
             if (!(await authorizeGuildManager(client, request, reply, guildId))) return
             const player = getPlayer(guildId)
@@ -132,5 +127,5 @@ export function registerMusicRoutes(fastify: FastifyInstance, client: PaperClien
             player.destroy()
             reply.send({ ok: true })
         }
-    })
+    )
 }

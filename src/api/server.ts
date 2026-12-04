@@ -2,6 +2,7 @@ import { timingSafeEqual } from 'node:crypto'
 import type { PaperClient } from '@/Structures/classes/PaperClient.js'
 import { Logger } from '@/libs/utils/logger.js'
 import fastifyCors from '@fastify/cors'
+import fastifyRateLimit from '@fastify/rate-limit'
 import Fastify, { type FastifyInstance } from 'fastify'
 import { registerCoreRoutes } from './routes/core.js'
 import { registerGiveawayRoutes } from './routes/giveaways.js'
@@ -17,7 +18,10 @@ export class ApiServer {
         this.setupAuthentication()
         registerCoreRoutes(this.fastify, client)
         registerGiveawayRoutes(this.fastify, client)
-        registerMusicRoutes(this.fastify, client)
+        this.fastify.register(async (scope) => {
+            await scope.register(fastifyRateLimit, { global: false })
+            registerMusicRoutes(scope, client)
+        })
         registerResendRoutes(this.fastify)
     }
 

@@ -6,6 +6,9 @@ on:
     push:
         branches: [refactor/dashboard-api]
 
+permissions:
+    contents: read
+
 jobs:
     build:
         runs-on: ubuntu-latest
