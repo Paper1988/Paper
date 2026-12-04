@@ -42,9 +42,7 @@ function getMusicNodeInfo(client: PaperClient, guildId?: string | null): string 
     if (guildId) {
         const guildPlayer = client.moonlink.players.get(guildId)
         lines.push(
-            guildPlayer
-                ? `本伺服器節點: ${guildPlayer.node.identifier}`
-                : '本伺服器節點: 無播放器'
+            guildPlayer ? `本伺服器節點: ${guildPlayer.node.identifier}` : '本伺服器節點: 無播放器'
         )
     }
 

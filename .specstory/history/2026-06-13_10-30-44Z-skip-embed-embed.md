@@ -8,7 +8,6 @@ _**User (2026-06-13 10:30:44Z)**_
 
 我發現在機器人撥放歌曲時，如果使用skip，原有的控制面板的嵌入式訊息依然會存在，但是機器人又會重新發送新的控制面板embed，因此我在想要不就加入一個判斷條件，讓機器人編輯原有訊息，不然就是刪除舊的embed
 
-
 ---
 
 _**Agent (gpt-5.5 2026-06-13 10:30:50Z)**_
@@ -305,7 +304,7 @@ import { Player, Track } from 'moonlink.js'
 // ==================== MusicController ====================
 
 export class MusicController {
-    // ==================== Player Lifecycle ====================
+// ==================== Player Lifecycle ====================
 
     /**
      * 皜?剜?函??蒂?迫?脣漲璇?interval
@@ -427,8 +426,9 @@ export class MusicController {
                             .setDescription(
                                 `${emojis.warning} | ?????脣 <#${voiceChannel.id}>!`
                             )
- 
+
 ... (truncated)
+
 ```
 </details></tool-use>
 
@@ -437,6 +437,7 @@ _**Agent (gpt-5.5 2026-06-13 10:30:58Z)**_
 <tool-use data-tool-type="shell" data-tool-name="shell_command"><details>
 <summary>Tool use: **shell_command** `Get-Content -Path src\Systems\Music\MusicService.ts`</summary>
 ```
+
 Exit code: 0
 Wall time: 0.9 seconds
 Output:
@@ -445,18 +446,18 @@ import MusicDB from '@/Structures/Schemas/MusicDB.js'
 import type { PaperClient } from '@/Structures/classes/PaperClient.js'
 import emojis from '@/libs/emoji/emoji.js'
 import {
-    ActionRowBuilder,
-    ButtonBuilder,
-    ButtonInteraction,
-    ButtonStyle,
-    ChatInputCommandInteraction,
-    EmbedBuilder,
-    Guild,
-    InteractionResponse,
-    Message,
-    TextChannel,
-    VoiceChannel,
-    type MessageActionRowComponentBuilder
+ActionRowBuilder,
+ButtonBuilder,
+ButtonInteraction,
+ButtonStyle,
+ChatInputCommandInteraction,
+EmbedBuilder,
+Guild,
+InteractionResponse,
+Message,
+TextChannel,
+VoiceChannel,
+type MessageActionRowComponentBuilder
 } from 'discord.js'
 import { Player, Track } from 'moonlink.js'
 
@@ -470,14 +471,15 @@ const VOLUME_MIN = 0
 // ==================== Utility Functions ====================
 
 /**
- * 閮??脣漲璇?圈??? * ?湔嚗????湔嚗???莎?瘥?10 蝘?? */
-const getInterval = (track: Track): number => {
-    if (track.isStream) return 60 * 1000
-    return 10 * 1000
-}
+
+- 閮??脣漲璇?圈??? * ?湔嚗????湔嚗???莎?瘥?10 蝘?? */
+  const getInterval = (track: Track): number => {
+  if (track.isStream) return 60 * 1000
+  return 10 * 1000
+  }
 
 export class MusicService {
-    // ==================== Time Formatting ====================
+// ==================== Time Formatting ====================
 
     /**
      * 撠神蝘?? HH:MM:SS ??MM:SS 摮葡
@@ -581,7 +583,9 @@ export class MusicService {
 
     /**
      * ?
+
 ... (truncated)
+
 ```
 </details></tool-use>
 
@@ -590,6 +594,7 @@ _**Agent (gpt-5.5 2026-06-13 10:30:58Z)**_
 <tool-use data-tool-type="shell" data-tool-name="shell_command"><details>
 <summary>Tool use: **shell_command** `Get-Content -Path src\Systems\MoonlinkEvents.ts`</summary>
 ```
+
 Exit code: 0
 Wall time: 0.9 seconds
 Output:
@@ -610,7 +615,7 @@ const DEBUG_WEBHOOK_ID = process.env.DEBUG_WEBHOOK_ID!
 const DEBUG_WEBHOOK_TOKEN = process.env.DEBUG_WEBHOOK_TOKEN!
 
 export function registerMoonlinkEvents(client: PaperClient): void {
-    if (!client.moonlink) return
+if (!client.moonlink) return
 
     /** ----- Node Events ----- */
     client.moonlink.on('nodeConnected', (node: INode) =>
@@ -695,8 +700,10 @@ export function registerMoonlinkEvents(client: PaperClient): void {
                             // 雿?銝剖??擐?嚗???曉?????儐?唳?曉?銝擐?
                             await MusicController.updatePlayerStatus(player, client, false)
                         } else {
-                  
+
+
 ... (truncated)
+
 ```
 </details></tool-use>
 
@@ -705,6 +712,7 @@ _**Agent (gpt-5.5 2026-06-13 10:30:58Z)**_
 <tool-use data-tool-type="shell" data-tool-name="shell_command"><details>
 <summary>Tool use: **shell_command** `Get-Content -Path src\Buttons\Music\skip.ts`</summary>
 ```
+
 Exit code: 0
 Wall time: 0.8 seconds
 Output:
@@ -712,20 +720,20 @@ Failed to write init script: open C:\Users\ericl\AppData\Local\oh-my-posh\init.5
 import emojis from '@/libs/emoji/emoji.js'
 import type { PaperClient } from '@/Structures/classes/PaperClient.js'
 import {
-    deleteMessageAfter,
-    updateMusicPlayerStatus,
-    validateVoiceChannel
+deleteMessageAfter,
+updateMusicPlayerStatus,
+validateVoiceChannel
 } from '@/Systems/Music.js'
 import type { ButtonType } from '@/typings/component.js'
 import type { ButtonInteraction, GuildMember } from 'discord.js'
 import type { Player } from 'moonlink.js'
 
 export default {
-    id: 'skip',
-    async execute(interaction: ButtonInteraction, client: PaperClient) {
-        await interaction.deferReply()
-        const member = interaction.member! as GuildMember
-        const VoiceChannel = member.voice.channel
+id: 'skip',
+async execute(interaction: ButtonInteraction, client: PaperClient) {
+await interaction.deferReply()
+const member = interaction.member! as GuildMember
+const VoiceChannel = member.voice.channel
 
         if (!(await validateVoiceChannel(interaction, client, VoiceChannel))) return
 
@@ -754,7 +762,9 @@ export default {
             })
             .then(deleteMessageAfter)
     }
+
 } satisfies ButtonType
+
 ```
 </details></tool-use>
 
@@ -767,19 +777,21 @@ _**Agent (gpt-5.5 2026-06-13 10:31:06Z)**_
 <tool-use data-tool-type="shell" data-tool-name="shell_command"><details>
 <summary>Tool use: **shell_command** `Get-Content -Path src\Systems\Music.ts`</summary>
 ```
+
 Exit code: 0
 Wall time: 0.8 seconds
 Output:
 Failed to write init script: open C:\Users\ericl\AppData\Local\oh-my-posh\init.5822056963481771848.ps1: Access is denied.
 /**
- * @deprecated 甇斗?獢歇?瑞宏??MusicUtils, MusicRenderer, MusicController, ??MusicRepository?? * 隢敹怠?撠?銝剔?撘?寧撠??璅∠??? * 甇斗?獢?雿???澆捆???亙惜摮嚗靘??砍??◤蝘駁?? */
-import MusicController from '@/Systems/Music/MusicController.js'
-import MusicRenderer from '@/Systems/Music/MusicRenderer.js'
-import {
-    deleteMessageAfter as _deleteMessageAfter,
-    MusicUtils
-} from '@/Systems/Music/MusicUtils.js'
-import MusicRepository from '@/Systems/Music/MusicRepository.js'
+
+- @deprecated 甇斗?獢歇?瑞宏??MusicUtils, MusicRenderer, MusicController, ??MusicRepository?? * 隢敹怠?撠?銝剔?撘?寧撠??璅∠??? * 甇斗?獢?雿???澆捆???亙惜摮嚗靘??砍??◤蝘駁?? */
+  import MusicController from '@/Systems/Music/MusicController.js'
+  import MusicRenderer from '@/Systems/Music/MusicRenderer.js'
+  import {
+  deleteMessageAfter as _deleteMessageAfter,
+  MusicUtils
+  } from '@/Systems/Music/MusicUtils.js'
+  import MusicRepository from '@/Systems/Music/MusicRepository.js'
 
 export const deleteMessageAfter = _deleteMessageAfter
 
@@ -796,6 +808,7 @@ export const startProgressUpdater = MusicController.startProgressUpdater.bind(Mu
 export const stopProgressUpdater = MusicController.stopProgressUpdater.bind(MusicController)
 export const updateMusicPlayerStatus = MusicController.updatePlayerStatus.bind(MusicController)
 export const validateVoiceChannel = MusicController.validateVoiceChannel.bind(MusicController)
+
 ```
 </details></tool-use>
 
@@ -804,6 +817,7 @@ _**Agent (gpt-5.5 2026-06-13 10:31:06Z)**_
 <tool-use data-tool-type="shell" data-tool-name="shell_command"><details>
 <summary>Tool use: **shell_command** `Get-Content -Path src\Systems\Music\MusicStateManager.ts`</summary>
 ```
+
 Exit code: 0
 Wall time: 0.9 seconds
 Output:
@@ -811,9 +825,9 @@ Failed to write init script: open C:\Users\ericl\AppData\Local\oh-my-posh\init.5
 import { Player } from 'moonlink.js'
 
 export class MusicStateManager {
-    static getControllerMessageId(player: Player) {
-        return player.data.musicControllerMsgId as string
-    }
+static getControllerMessageId(player: Player) {
+return player.data.musicControllerMsgId as string
+}
 
     static setControllerMessageId(player: Player, messageId: string) {
         player.set('musicControllerMsgId', messageId)
@@ -822,7 +836,9 @@ export class MusicStateManager {
     static resetControllerMessageId(player: Player) {
         player.set('musicControllerMsgId', undefined)
     }
+
 }
+
 ```
 </details></tool-use>
 
@@ -831,46 +847,46 @@ _**Agent (gpt-5.5 2026-06-13 10:31:06Z)**_
 <tool-use data-tool-type="shell" data-tool-name="shell_command"><details>
 <summary>Tool use: **shell_command** `Get-Content -Path src\Systems\Music\MusicRenderer.ts`</summary>
 ```
+
 Exit code: 0
 Wall time: 0.9 seconds
 Output:
 Failed to write init script: open C:\Users\ericl\AppData\Local\oh-my-posh\init.5822056963481771848.ps1: Access is denied.
 import type { PaperClient } from '@/Structures/classes/PaperClient.js'
 import {
-    MusicUtils,
-    PROGRESS_BAR_LENGTH,
-    VOLUME_MAX,
-    VOLUME_MIN
+MusicUtils,
+PROGRESS_BAR_LENGTH,
+VOLUME_MAX,
+VOLUME_MIN
 } from '@/Systems/Music/MusicUtils.js'
 import emojis from '@/libs/emoji/emoji.js'
 import {
-    ActionRowBuilder,
-    ButtonBuilder,
-    ButtonStyle,
-    EmbedBuilder,
-    VoiceChannel,
-    type MessageActionRowComponentBuilder
+ActionRowBuilder,
+ButtonBuilder,
+ButtonStyle,
+EmbedBuilder,
+VoiceChannel,
+type MessageActionRowComponentBuilder
 } from 'discord.js'
 import { Player, Track } from 'moonlink.js'
 
 // ==================== MusicRenderer ====================
 
 export class MusicRenderer {
-    /**
-     * ???單??剜?函?銝??批??
-     */
-    static buildButtons(player: Player) {
-        const createButton = (
-            customId: string,
-            emoji: string,
-            style: ButtonStyle,
-            disabled = false
-        ) =>
-            new ButtonBuilder()
-                .setCustomId(customId)
-                .setEmoji(emoji)
-                .setStyle(style)
-                .setDisabled(disabled)
+/** * ???單??剜?函?銝??批??
+*/
+static buildButtons(player: Player) {
+const createButton = (
+customId: string,
+emoji: string,
+style: ButtonStyle,
+disabled = false
+) =>
+new ButtonBuilder()
+.setCustomId(customId)
+.setEmoji(emoji)
+.setStyle(style)
+.setDisabled(disabled)
 
         const row1 = new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents([
             createButton(
@@ -966,8 +982,8 @@ export class MusicRenderer {
             ? `? ${'??.repeat(barLength)} ?湔銝苜
             : MusicUtils.generateProgressBar(currentPosition, songDuration, barLength)
 
-
 ... (truncated)
+
 ```
 </details></tool-use>
 
@@ -976,113 +992,115 @@ _**Agent (gpt-5.5 2026-06-13 10:31:06Z)**_
 <tool-use data-tool-type="shell" data-tool-name="shell_command"><details>
 <summary>Tool use: **shell_command** `Get-Content -Path package.json`</summary>
 ```
+
 Exit code: 0
 Wall time: 0.8 seconds
 Output:
 Failed to write init script: open C:\Users\ericl\AppData\Local\oh-my-posh\init.5822056963481771848.ps1: Access is denied.
 {
-    "name": "paper",
-    "version": "2.5.0",
-    "description": "Discord bot, Paper??, is a multipurpose bot with music, moderation, fun, and utility features.",
-    "scripts": {
-        "format": "prettier --write .",
-        "format:check": "prettier --check .",
-        "build": "tsc --project tsconfig.json && tsc-alias -p tsconfig.json",
-        "build:watch": "tsc && (concurrently \"tsc -w\" \"tsc-alias -w\")",
-        "start": "node dist/index.js",
-        "dev": "tsx watch src/index.ts",
-        "lint:fix": "eslint ./src --ext .ts --fix",
-        "test": "mocha dist/**/*.test.js --timeout 10000",
-        "test:redis": "mocha dist/**/*.test.js --timeout 10000"
-    },
-    "type": "module",
-    "main": "dist/index.js",
-    "keywords": [
-        "discord",
-        "discord bot",
-        "discord.js"
-    ],
-    "author": "Paper1988",
-    "license": "MIT",
-    "dependencies": {
-        "@discordjs/opus": "^0.10.0",
-        "@discordjs/voice": "^0.19.2",
-        "@fastify/cors": "^11.2.0",
-        "@iamtraction/google-translate": "^2.0.1",
-        "@noble/ciphers": "^2.2.0",
-        "@sentry/integrations": "^7.114.0",
-        "@sentry/node": "^10.55.0",
-        "@sentry/tracing": "^7.120.4",
-        "@snazzah/davey": "^0.1.11",
-        "apexify.js": "^5.4.5",
-        "ascii-table": "^0.0.9",
-        "axios": "^1.16.1",
-        "chai": "^6.2.2",
-        "chalk": "^5.6.2",
-        "concurrently": "^9.2.1",
-        "dargs": "^8.1.0",
-        "discord-arts": "^0.7.1",
-        "discord-gamecord": "^4.4.4",
-        "discord-giveaways": "^6.0.1",
-        "discord.js": "^14.26.4",
-        "discord.js-anticrash": "^5.2.5",
-        "dotenv": "^17.4.2",
-        "eslint": "^10.4.0",
-        "fastify": "^5.8.5",
-        "genius-lyrics": "^4.4.7",
-        "glob": "^13.0.6",
-        "husky": "^9.1.7",
-        "i18n": "^0.15.3",
-        "ioredis": "^5.11.0",
-        "jsonwebtoken": "^9.0.3",
-        "mal-scraper": "^2.13.2",
-        "mediaplex": "^1.0.0",
-        "mocha": "^11.7.6",
-        "mongodb": "^7.2.0",
-        "mongoose": "^9.6.3",
-        "moonlink.js": "^5.2.0",
-        "ms": "^2.1.3",
-        "node-cron": "^4.2.1",
-        "opusscript": "^0.1.1",
-        "os-utils": "^0.0.14",
-        "pidusage": "^4.0.1",
-        "prism-media": "^1.3.5",
-        "random-gif-api": "^1.2.0",
-        "sodium-native": "^5.1.0",
-        "uuid": "^13.0.2"
-    },
-    "devDependencies": {
-        "@eslint/compat": "^2.1.0",
-        "@eslint/eslintrc": "^3.3.5",
-        "@eslint/js": "^10.0.1",
-        "@types/chai": "^5.2.3",
-        "@types/cronitor": "^2.3.0",
-        "@types/jsonwebtoken": "^9.0.10",
-        "@types/mocha": "^10.0.10",
-        "@types/ms": "^2.1.0",
-        "@types/node": "^25.9.1",
-        "@types/node-fetch": "^2.6.13",
-        "@types/ws": "^8.18.1",
-        "@typescript-eslint/eslint-plugin": "^8.60.0",
-        "@typescript-eslint/parser": "^8.60.0",
-        "eslint-config-prettier": "^10.1.8",
-        "eslint-import-resolver-typescript": "^4.4.4",
-        "eslint-plugin-import": "^2.32.0",
-        "eslint-plugin-import-x": "^4.16.2",
-        "eslint-plugin-prettier": "^5.5.6",
-        "globals": "^17.6.0",
-        "node-fetch": "^3.3.2",
-        "nodemon": "^3.1.14",
-        "prettier": "^3.8.3",
-        "prettier-eslint": "^16.4.2",
-        "ts-node": "^10.9.2",
-        "tsc-alias": "^1.8.17",
-        "tsconfig-paths": "^4.2.0",
-        "tsx": "^4.22.3",
-        "typescript": "^6.0.3"
-    },
-    "packageManager": "pnpm@10.30.3+sha512.c961d1e0a2d8e354ecaa5166b822516668b7f44cb5bd95122d590dd81922f606f5473b6d23ec4a5be05e7fcd18e8488d47d978bbe981872f1145d06e9a740017"
+"name": "paper",
+"version": "2.5.0",
+"description": "Discord bot, Paper??, is a multipurpose bot with music, moderation, fun, and utility features.",
+"scripts": {
+"format": "prettier --write .",
+"format:check": "prettier --check .",
+"build": "tsc --project tsconfig.json && tsc-alias -p tsconfig.json",
+"build:watch": "tsc && (concurrently \"tsc -w\" \"tsc-alias -w\")",
+"start": "node dist/index.js",
+"dev": "tsx watch src/index.ts",
+"lint:fix": "eslint ./src --ext .ts --fix",
+"test": "mocha dist/**/\*.test.js --timeout 10000",
+"test:redis": "mocha dist/**/*.test.js --timeout 10000"
+},
+"type": "module",
+"main": "dist/index.js",
+"keywords": [
+"discord",
+"discord bot",
+"discord.js"
+],
+"author": "Paper1988",
+"license": "MIT",
+"dependencies": {
+"@discordjs/opus": "^0.10.0",
+"@discordjs/voice": "^0.19.2",
+"@fastify/cors": "^11.2.0",
+"@iamtraction/google-translate": "^2.0.1",
+"@noble/ciphers": "^2.2.0",
+"@sentry/integrations": "^7.114.0",
+"@sentry/node": "^10.55.0",
+"@sentry/tracing": "^7.120.4",
+"@snazzah/davey": "^0.1.11",
+"apexify.js": "^5.4.5",
+"ascii-table": "^0.0.9",
+"axios": "^1.16.1",
+"chai": "^6.2.2",
+"chalk": "^5.6.2",
+"concurrently": "^9.2.1",
+"dargs": "^8.1.0",
+"discord-arts": "^0.7.1",
+"discord-gamecord": "^4.4.4",
+"discord-giveaways": "^6.0.1",
+"discord.js": "^14.26.4",
+"discord.js-anticrash": "^5.2.5",
+"dotenv": "^17.4.2",
+"eslint": "^10.4.0",
+"fastify": "^5.8.5",
+"genius-lyrics": "^4.4.7",
+"glob": "^13.0.6",
+"husky": "^9.1.7",
+"i18n": "^0.15.3",
+"ioredis": "^5.11.0",
+"jsonwebtoken": "^9.0.3",
+"mal-scraper": "^2.13.2",
+"mediaplex": "^1.0.0",
+"mocha": "^11.7.6",
+"mongodb": "^7.2.0",
+"mongoose": "^9.6.3",
+"moonlink.js": "^5.2.0",
+"ms": "^2.1.3",
+"node-cron": "^4.2.1",
+"opusscript": "^0.1.1",
+"os-utils": "^0.0.14",
+"pidusage": "^4.0.1",
+"prism-media": "^1.3.5",
+"random-gif-api": "^1.2.0",
+"sodium-native": "^5.1.0",
+"uuid": "^13.0.2"
+},
+"devDependencies": {
+"@eslint/compat": "^2.1.0",
+"@eslint/eslintrc": "^3.3.5",
+"@eslint/js": "^10.0.1",
+"@types/chai": "^5.2.3",
+"@types/cronitor": "^2.3.0",
+"@types/jsonwebtoken": "^9.0.10",
+"@types/mocha": "^10.0.10",
+"@types/ms": "^2.1.0",
+"@types/node": "^25.9.1",
+"@types/node-fetch": "^2.6.13",
+"@types/ws": "^8.18.1",
+"@typescript-eslint/eslint-plugin": "^8.60.0",
+"@typescript-eslint/parser": "^8.60.0",
+"eslint-config-prettier": "^10.1.8",
+"eslint-import-resolver-typescript": "^4.4.4",
+"eslint-plugin-import": "^2.32.0",
+"eslint-plugin-import-x": "^4.16.2",
+"eslint-plugin-prettier": "^5.5.6",
+"globals": "^17.6.0",
+"node-fetch": "^3.3.2",
+"nodemon": "^3.1.14",
+"prettier": "^3.8.3",
+"prettier-eslint": "^16.4.2",
+"ts-node": "^10.9.2",
+"tsc-alias": "^1.8.17",
+"tsconfig-paths": "^4.2.0",
+"tsx": "^4.22.3",
+"typescript": "^6.0.3"
+},
+"packageManager": "pnpm@10.30.3+sha512.c961d1e0a2d8e354ecaa5166b822516668b7f44cb5bd95122d590dd81922f606f5473b6d23ec4a5be05e7fcd18e8488d47d978bbe981872f1145d06e9a740017"
 }
+
 ```
 </details></tool-use>
 
@@ -1095,107 +1113,109 @@ _**Agent (gpt-5.5 2026-06-13 10:31:21Z)**_
 <tool-use data-tool-type="shell" data-tool-name="shell_command"><details>
 <summary>Tool use: **shell_command** `$i=1; Get-Content -Path src\Systems\MoonlinkEvents.ts | ForEach-Object { '{0,4}: {1}' -f $i, $_; $i++ } | Select-Object -First 140`</summary>
 ```
+
 Exit code: 0
 Wall time: 1 seconds
 Output:
 Failed to write init script: open C:\Users\ericl\AppData\Local\oh-my-posh\init.5822056963481771848.ps1: Access is denied.
-   1: import { PaperClient } from '@/Structures/classes/PaperClient.js'
-   2: import MusicController from '@/Systems/Music/MusicController.js'
-   3: import MusicRenderer from '@/Systems/Music/MusicRenderer.js'
-   4: import MusicRepository from '@/Systems/Music/MusicRepository.js'
-   5: import { MusicStateManager } from '@/Systems/Music/MusicStateManager.js'
-   6: import MusicUtils, { deleteMessageAfter } from '@/Systems/Music/MusicUtils.js'
-   7: import emojis from '@/libs/emoji/emoji.js'
-   8: import { Logger } from '@/libs/utils/logger.js'
-   9: import { EmbedBuilder, Message } from 'discord.js'
-  10: import { Track } from 'moonlink.js'
-  11: import type { INode } from 'moonlink.js/dist/src/typings/Interfaces'
-  12: 
-  13: const DEBUG_WEBHOOK_ID = process.env.DEBUG_WEBHOOK_ID!
-  14: const DEBUG_WEBHOOK_TOKEN = process.env.DEBUG_WEBHOOK_TOKEN!
-  15: 
-  16: export function registerMoonlinkEvents(client: PaperClient): void {
-  17:     if (!client.moonlink) return
-  18: 
-  19:     /** ----- Node Events ----- */
-  20:     client.moonlink.on('nodeConnected', (node: INode) =>
-  21:         Logger.info(`Node ${node.identifier} connected!`)
-  22:     )
-  23:     client.moonlink.on('nodeReady', (node, stats) => {
-  24:         console.info(`Node ${node.identifier} is ready`, stats)
-  25:     })
-  26:     client.moonlink.on('nodeReconnect', (node) => {
-  27:         console.info(`[NODE] Reconnection attempt:`, {
-  28:             identifier: node.identifier,
-  29:             attempt: node.retryAmount,
-  30:             delay: node.retryDelay
-  31:         })
-  32:     })
-  33:     client.moonlink.on('nodeDisconnect', (node: INode, code, reason) => {
-  34:         console.info(`Node ${node.identifier} disconnected`, {
-  35:             identifier: node.identifier,
-  36:             code: code,
-  37:             reason: reason
-  38:         })
-  39:     })
-  40:     client.moonlink.on('nodeError', (node: INode, error: Error) =>
-  41:         Logger.error(error, `Node ${node.identifier} error:`, {
-  42:             identifier: node.identifier,
-  43:             error: {
-  44:                 name: error.name,
-  45:                 message: error.message,
-  46:                 stack: error.stack
-  47:             }
-  48:         })
-  49:     )
-  50:     client.moonlink.on('nodeDestroy', (identifier) => {
-  51:         console.info(`[NODE] Destroyed:`, {
-  52:             identifier: identifier,
-  53:             timestamp: new Date().toISOString()
-  54:         })
-  55:     })
-  56: 
-  57:     /** ----- Player Events ----- */
-  58:     client.moonlink.on('trackStart', async (player, track) => {
-  59:         try {
-  60:             if (player.data.queueEndTimeout) {
-  61:                 clearTimeout(player.data.queueEndTimeout as NodeJS.Timeout)
-  62:             }
-  63:             const db = await MusicRepository.fetchGuildSettings(player.guildId)
-  64:             player.setVolume(db.volume)
-  65:             player.setLoop(db.repeatMode)
-  66:             const textChannel = client.channels.cache.get(player.textChannelId)
-  67:             const status = MusicRenderer.buildPlayerStatus(player, client, track)
-  68:             if (textChannel && textChannel.isTextBased() && 'send' in textChannel) {
-  69:                 await textChannel
-  70:                     .send(status)
-  71:                     .then((msg: Message) =>
-  72:                         MusicStateManager.setControllerMessageId(player, msg.id)
-  73:                     )
-  74: 
-  75:                 MusicController.startProgressUpdater(player, client)
-  76:             }
-  77:         } catch (error: any) {
-  78:             MusicUtils.handleMusicError(error, client, player, '?剜甇??隤?)
-  79:             MusicController.stopProgressUpdater(player)
-  80:             Logger.error('?潮?trackStart 閮憭望?:', error.stack)
-  81:         }
-  82:     })
-  83: 
-  84:     client.moonlink.on('trackEnd', async (player, track, reason, payload) => {
-  85:         switch (reason) {
-  86:             case 'finished':
-  87:             case 'cleanup':
-  88:             case 'replaced':
-  89:                 try {
-  90:                     if (player.loop === 'off') {
-  91:                         if (!player.queue.tracks[0] && !player.autoPlay) {
-  92:                             // ?∪儐?唬?瘝?銝?擐?嚗＊蝷箏?????                            await MusicController.updatePlayerStatus(player, client, true)
-  93:                         }
-  94:                         // else嚗?銝?擐????橘???trackStart 撱箇??啁??剜?函???                    } else if (player.loop === 'track') {
-  95:                         // ?格敺�
+1: import { PaperClient } from '@/Structures/classes/PaperClient.js'
+2: import MusicController from '@/Systems/Music/MusicController.js'
+3: import MusicRenderer from '@/Systems/Music/MusicRenderer.js'
+4: import MusicRepository from '@/Systems/Music/MusicRepository.js'
+5: import { MusicStateManager } from '@/Systems/Music/MusicStateManager.js'
+6: import MusicUtils, { deleteMessageAfter } from '@/Systems/Music/MusicUtils.js'
+7: import emojis from '@/libs/emoji/emoji.js'
+8: import { Logger } from '@/libs/utils/logger.js'
+9: import { EmbedBuilder, Message } from 'discord.js'
+10: import { Track } from 'moonlink.js'
+11: import type { INode } from 'moonlink.js/dist/src/typings/Interfaces'
+12:
+13: const DEBUG_WEBHOOK_ID = process.env.DEBUG_WEBHOOK_ID!
+14: const DEBUG_WEBHOOK_TOKEN = process.env.DEBUG_WEBHOOK_TOKEN!
+15:
+16: export function registerMoonlinkEvents(client: PaperClient): void {
+17: if (!client.moonlink) return
+18:
+19: /** ----- Node Events ----- _/
+20: client.moonlink.on('nodeConnected', (node: INode) =>
+21: Logger.info(`Node ${node.identifier} connected!`)
+22: )
+23: client.moonlink.on('nodeReady', (node, stats) => {
+24: console.info(`Node ${node.identifier} is ready`, stats)
+25: })
+26: client.moonlink.on('nodeReconnect', (node) => {
+27: console.info(`[NODE] Reconnection attempt:`, {
+28: identifier: node.identifier,
+29: attempt: node.retryAmount,
+30: delay: node.retryDelay
+31: })
+32: })
+33: client.moonlink.on('nodeDisconnect', (node: INode, code, reason) => {
+34: console.info(`Node ${node.identifier} disconnected`, {
+35: identifier: node.identifier,
+36: code: code,
+37: reason: reason
+38: })
+39: })
+40: client.moonlink.on('nodeError', (node: INode, error: Error) =>
+41: Logger.error(error, `Node ${node.identifier} error:`, {
+42: identifier: node.identifier,
+43: error: {
+44: name: error.name,
+45: message: error.message,
+46: stack: error.stack
+47: }
+48: })
+49: )
+50: client.moonlink.on('nodeDestroy', (identifier) => {
+51: console.info(`[NODE] Destroyed:`, {
+52: identifier: identifier,
+53: timestamp: new Date().toISOString()
+54: })
+55: })
+56:
+57: /_* ----- Player Events ----- */
+58: client.moonlink.on('trackStart', async (player, track) => {
+59: try {
+60: if (player.data.queueEndTimeout) {
+61: clearTimeout(player.data.queueEndTimeout as NodeJS.Timeout)
+62: }
+63: const db = await MusicRepository.fetchGuildSettings(player.guildId)
+64: player.setVolume(db.volume)
+65: player.setLoop(db.repeatMode)
+66: const textChannel = client.channels.cache.get(player.textChannelId)
+67: const status = MusicRenderer.buildPlayerStatus(player, client, track)
+68: if (textChannel && textChannel.isTextBased() && 'send' in textChannel) {
+69: await textChannel
+70: .send(status)
+71: .then((msg: Message) =>
+72: MusicStateManager.setControllerMessageId(player, msg.id)
+73: )
+74:
+75: MusicController.startProgressUpdater(player, client)
+76: }
+77: } catch (error: any) {
+78: MusicUtils.handleMusicError(error, client, player, '?剜甇??隤?)
+79: MusicController.stopProgressUpdater(player)
+80: Logger.error('?潮?trackStart 閮憭望?:', error.stack)
+81: }
+82: })
+83:
+84: client.moonlink.on('trackEnd', async (player, track, reason, payload) => {
+85: switch (reason) {
+86: case 'finished':
+87: case 'cleanup':
+88: case 'replaced':
+89: try {
+90: if (player.loop === 'off') {
+91: if (!player.queue.tracks[0] && !player.autoPlay) {
+92: // ?∪儐?唬?瘝?銝?擐?嚗＊蝷箏????? await MusicController.updatePlayerStatus(player, client, true)
+93: }
+94: // else嚗?銝?擐????橘???trackStart 撱箇??啁??剜?函??? } else if (player.loop === 'track') {
+95: // ?格敺�
 ... (truncated)
-```
+
+````
 </details></tool-use>
 
 _**Agent (gpt-5.5 2026-06-13 10:31:34Z)**_
@@ -1243,7 +1263,7 @@ _**Agent (gpt-5.5 2026-06-13 10:31:55Z)**_
 +                            MusicStateManager.setControllerMessageId(player, msg.id)
 +                        )
 +                }
- 
+
                  MusicController.startProgressUpdater(player, client)
              }
 @@
@@ -1285,8 +1305,7 @@ _**Agent (gpt-5.5 2026-06-13 10:31:55Z)**_
                          MusicController.scheduleAutoLeave(player, client)
                      } else {
                          await MusicController.updatePlayerStatus(player, client, false)
-```
-
+````
 
 ```
 apply_patch verification failed: Failed to find expected lines in C:\Coding_Projects\Paper\src\Systems\MoonlinkEvents.ts:
@@ -1300,6 +1319,7 @@ apply_patch verification failed: Failed to find expected lines in C:\Coding_Proj
                         // else嚗?銝?擐????橘???trackStart 撱箇??啁??剜?函???                    } else if (player.loop === 'track') {
                         // ?格敺芰嚗???曉???                        await MusicController.updatePlayerStatus(player, client, false)
 ```
+
 </details></tool-use>
 
 _**Agent (gpt-5.5 2026-06-13 10:31:58Z)**_
@@ -1318,7 +1338,6 @@ _**Agent (gpt-5.5 2026-06-13 10:31:59Z)**_
 +import { EmbedBuilder, Message, TextChannel } from 'discord.js'
 ```
 
-
 ```
 Exit code: 0
 Wall time: 0.1 seconds
@@ -1326,6 +1345,7 @@ Output:
 Success. Updated the following files:
 M src/Systems/MoonlinkEvents.ts
 ```
+
 </details></tool-use>
 
 _**Agent (gpt-5.5 2026-06-13 10:32:07Z)**_
@@ -1366,11 +1386,10 @@ _**Agent (gpt-5.5 2026-06-13 10:32:07Z)**_
 +                            MusicStateManager.setControllerMessageId(player, msg.id)
 +                        )
 +                }
- 
+
                  MusicController.startProgressUpdater(player, client)
              }
 ```
-
 
 ```
 Exit code: 0
@@ -1379,6 +1398,7 @@ Output:
 Success. Updated the following files:
 M src/Systems/MoonlinkEvents.ts
 ```
+
 </details></tool-use>
 
 _**Agent (gpt-5.5 2026-06-13 10:32:10Z)**_
@@ -1399,7 +1419,6 @@ _**Agent (gpt-5.5 2026-06-13 10:32:11Z)**_
                      if (player.loop === 'off') {
 ```
 
-
 ```
 Exit code: 0
 Wall time: 0.1 seconds
@@ -1407,6 +1426,7 @@ Output:
 Success. Updated the following files:
 M src/Systems/MoonlinkEvents.ts
 ```
+
 </details></tool-use>
 
 _**Agent (gpt-5.5 2026-06-13 10:32:15Z)**_
@@ -1555,7 +1575,6 @@ _**Agent (gpt-5.5 2026-06-13 10:32:32Z)**_
 +                            await MusicController.updatePlayerStatus(player, client, false)
 ```
 
-
 ```
 Exit code: 0
 Wall time: 0.1 seconds
@@ -1563,6 +1582,7 @@ Output:
 Success. Updated the following files:
 M src/Systems/MoonlinkEvents.ts
 ```
+
 </details></tool-use>
 
 _**Agent (gpt-5.5 2026-06-13 10:32:36Z)**_
@@ -1646,7 +1666,6 @@ _**Agent (gpt-5.5 2026-06-13 10:32:52Z)**_
                          }
 ```
 
-
 ```
 apply_patch verification failed: Failed to find expected lines in C:\Coding_Projects\Paper\src\Systems\MoonlinkEvents.ts:
                         } else {
@@ -1654,6 +1673,7 @@ apply_patch verification failed: Failed to find expected lines in C:\Coding_Proj
                             await MusicController.updatePlayerStatus(player, client, true)
                         }
 ```
+
 </details></tool-use>
 
 _**Agent (gpt-5.5 2026-06-13 10:32:55Z)**_
@@ -1700,7 +1720,6 @@ _**Agent (gpt-5.5 2026-06-13 10:33:01Z)**_
                          }
 ```
 
-
 ```
 Exit code: 0
 Wall time: 0.1 seconds
@@ -1708,6 +1727,7 @@ Output:
 Success. Updated the following files:
 M src/Systems/MoonlinkEvents.ts
 ```
+
 </details></tool-use>
 
 _**Agent (gpt-5.5 2026-06-13 10:33:06Z)**_
@@ -1779,7 +1799,6 @@ _**Agent (gpt-5.5 2026-06-13 10:33:10Z)**_
                          }
 ```
 
-
 ```
 Exit code: 0
 Wall time: 0.1 seconds
@@ -1787,6 +1806,7 @@ Output:
 Success. Updated the following files:
 M src/Systems/MoonlinkEvents.ts
 ```
+
 </details></tool-use>
 
 _**Agent (gpt-5.5 2026-06-13 10:33:14Z)**_
@@ -1804,7 +1824,6 @@ _**Agent (gpt-5.5 2026-06-13 10:33:14Z)**_
                  } catch (error) {
 ```
 
-
 ```
 Exit code: 0
 Wall time: 0.1 seconds
@@ -1812,6 +1831,7 @@ Output:
 Success. Updated the following files:
 M src/Systems/MoonlinkEvents.ts
 ```
+
 </details></tool-use>
 
 _**Agent (gpt-5.5 2026-06-13 10:33:17Z)**_
@@ -1838,7 +1858,6 @@ _**Agent (gpt-5.5 2026-06-13 10:33:19Z)**_
                          await MusicController.updatePlayerStatus(player, client, false)
 ```
 
-
 ```
 Exit code: 0
 Wall time: 0.1 seconds
@@ -1846,6 +1865,7 @@ Output:
 Success. Updated the following files:
 M src/Systems/MoonlinkEvents.ts
 ```
+
 </details></tool-use>
 
 _**Agent (gpt-5.5 2026-06-13 10:33:25Z)**_
@@ -1869,82 +1889,98 @@ index 9d8c4477..b90843e7 100644
 +import { EmbedBuilder, Message, TextChannel } from 'discord.js'
  import { Track } from 'moonlink.js'
  import type { INode } from 'moonlink.js/dist/src/typings/Interfaces'
- 
+
 @@ -63,14 +63,30 @@ export function registerMoonlinkEvents(client: PaperClient): void {
-             const db = await MusicRepository.fetchGuildSettings(player.guildId)
-             player.setVolume(db.volume)
-             player.setLoop(db.repeatMode)
+const db = await MusicRepository.fetchGuildSettings(player.guildId)
+player.setVolume(db.volume)
+player.setLoop(db.repeatMode)
+
 -            const textChannel = client.channels.cache.get(player.textChannelId)
-+            const textChannel = client.channels.cache.get(player.textChannelId) as
-+                | TextChannel
-+                | undefined
+
+*            const textChannel = client.channels.cache.get(player.textChannelId) as
+*                | TextChannel
+*                | undefined
              const status = MusicRenderer.buildPlayerStatus(player, client, track)
              if (textChannel && textChannel.isTextBased() && 'send' in textChannel) {
+
 -                await textChannel
 -                    .send(status)
 -                    .then((msg: Message) =>
 -                        MusicStateManager.setControllerMessageId(player, msg.id)
 -                    )
-+                const controllerMessageId = MusicStateManager.getControllerMessageId(player)
-+                let controllerMessage: Message | undefined
-+
-+                if (controllerMessageId) {
-+                    try {
-+                        controllerMessage = await textChannel.messages.fetch(controllerMessageId)
-+                        await controllerMessage.edit(status)
-+                    } catch {
-+                        MusicStateManager.resetControllerMessageId(player)
-+                    }
-+                }
-+
-+                if (!controllerMessage) {
-+                    await textChannel
-+                        .send(status)
-+                        .then((msg: Message) =>
-+                            MusicStateManager.setControllerMessageId(player, msg.id)
-+                        )
-+                }
- 
+
+*                const controllerMessageId = MusicStateManager.getControllerMessageId(player)
+*                let controllerMessage: Message | undefined
+*
+*                if (controllerMessageId) {
+*                    try {
+*                        controllerMessage = await textChannel.messages.fetch(controllerMessageId)
+*                        await controllerMessage.edit(status)
+*                    } catch {
+*                        MusicStateManager.resetControllerMessageId(player)
+*                    }
+*                }
+*
+*                if (!controllerMessage) {
+*                    await textChannel
+*                        .send(status)
+*                        .then((msg: Message) =>
+*                            MusicStateManager.setControllerMessageId(player, msg.id)
+*                        )
+*                }
+
                  MusicController.startProgressUpdater(player, client)
              }
+
 @@ -87,10 +103,12 @@ export function registerMoonlinkEvents(client: PaperClient): void {
-             case 'cleanup':
-             case 'replaced':
-                 try {
-+                    let shouldClearPlayer = false
+case 'cleanup':
+case 'replaced':
+try {
+
+-                    let shouldClearPlayer = false
                      if (player.loop === 'off') {
                          if (!player.queue.tracks[0] && !player.autoPlay) {
                              // 無循環且沒有下一首歌：顯示完成狀態
                              await MusicController.updatePlayerStatus(player, client, true)
-+                            shouldClearPlayer = true
+-                            shouldClearPlayer = true
                          }
                          // else：有下一首或有自動播放，由 trackStart 建立新的播放器狀態
                      } else if (player.loop === 'track') {
+
 @@ -102,12 +120,12 @@ export function registerMoonlinkEvents(client: PaperClient): void {
-                             // 佇列中只有一首歌：保持播放器狀態（因為會循環播放同一首）
-                             await MusicController.updatePlayerStatus(player, client, false)
-                         } else {
+// 佇列中只有一首歌：保持播放器狀態（因為會循環播放同一首）
+await MusicController.updatePlayerStatus(player, client, false)
+} else {
+
 -                            // 佇列中有多首歌：清除播放器狀態（下一首歌會自動播放）
 -                            await MusicController.updatePlayerStatus(player, client, true)
-+                            // 佇列中有多首歌：保留控制訊息，下一首歌開始時直接編輯同一則訊息
-+                            await MusicController.updatePlayerStatus(player, client, false)
+
+*                            // 佇列中有多首歌：保留控制訊息，下一首歌開始時直接編輯同一則訊息
+*                            await MusicController.updatePlayerStatus(player, client, false)
                          }
                      }
                      MusicController.stopProgressUpdater(player)
+
 -                    MusicController.clearPlayer(player)
-+                    if (shouldClearPlayer) MusicController.clearPlayer(player)
+
+*                    if (shouldClearPlayer) MusicController.clearPlayer(player)
                  } catch (error) {
                      MusicUtils.handleMusicError(error, client, player, '發生未知錯誤')
                  }
+
 @@ -116,9 +134,9 @@ export function registerMoonlinkEvents(client: PaperClient): void {
-             case 'stopped':
-                 try {
-                     MusicController.stopProgressUpdater(player)
+case 'stopped':
+try {
+MusicController.stopProgressUpdater(player)
+
 -                    MusicController.clearPlayer(player)
                      if (player.queue.tracks.length === 0 && !player.autoPlay) {
                          await MusicController.updatePlayerStatus(player, client, true)
-+          
+
+*
+
 ... (truncated)
+
 ```
 </details></tool-use>
 
@@ -1953,24 +1989,26 @@ _**Agent (gpt-5.5 2026-06-13 10:33:25Z)**_
 <tool-use data-tool-type="shell" data-tool-name="shell_command"><details>
 <summary>Tool use: **shell_command** `rg -n "shouldClearPlayer|controllerMessageId|resetControllerMessageId|clearPlayer\(player\)|updatePlayerStatus\(player, client, true\)" src\Systems\MoonlinkEvents.ts`</summary>
 ```
+
 Exit code: 0
 Wall time: 0.9 seconds
 Output:
 Failed to write init script: open C:\Users\ericl\AppData\Local\oh-my-posh\init.5822056963481771848.ps1: Access is denied.
-71:                const controllerMessageId = MusicStateManager.getControllerMessageId(player)
-74:                if (controllerMessageId) {
-76:                        controllerMessage = await textChannel.messages.fetch(controllerMessageId)
-79:                        MusicStateManager.resetControllerMessageId(player)
-106:                    let shouldClearPlayer = false
-110:                            await MusicController.updatePlayerStatus(player, client, true)
-111:                            shouldClearPlayer = true
-128:                    if (shouldClearPlayer) MusicController.clearPlayer(player)
-138:                        await MusicController.updatePlayerStatus(player, client, true)
-139:                        MusicController.clearPlayer(player)
-151:                    MusicController.clearPlayer(player)
-193:            MusicController.clearPlayer(player)
-257:            MusicController.clearPlayer(player)
-283:            MusicController.clearPlayer(player)
+71: const controllerMessageId = MusicStateManager.getControllerMessageId(player)
+74: if (controllerMessageId) {
+76: controllerMessage = await textChannel.messages.fetch(controllerMessageId)
+79: MusicStateManager.resetControllerMessageId(player)
+106: let shouldClearPlayer = false
+110: await MusicController.updatePlayerStatus(player, client, true)
+111: shouldClearPlayer = true
+128: if (shouldClearPlayer) MusicController.clearPlayer(player)
+138: await MusicController.updatePlayerStatus(player, client, true)
+139: MusicController.clearPlayer(player)
+151: MusicController.clearPlayer(player)
+193: MusicController.clearPlayer(player)
+257: MusicController.clearPlayer(player)
+283: MusicController.clearPlayer(player)
+
 ```
 </details></tool-use>
 
@@ -1983,6 +2021,7 @@ _**Agent (gpt-5.5 2026-06-13 10:33:29Z)**_
 <tool-use data-tool-type="shell" data-tool-name="shell_command"><details>
 <summary>Tool use: **shell_command** `pnpm build`</summary>
 ```
+
 Exit code: 0
 Wall time: 8.5 seconds
 Output:
@@ -1990,6 +2029,7 @@ Failed to write init script: open C:\Users\ericl\AppData\Local\oh-my-posh\init.5
 
 > paper@2.5.0 build C:\Coding_Projects\Paper
 > tsc --project tsconfig.json && tsc-alias -p tsconfig.json
+
 ```
 </details></tool-use>
 
@@ -1998,16 +2038,18 @@ _**Agent (gpt-5.5 2026-06-13 10:33:42Z)**_
 <tool-use data-tool-type="shell" data-tool-name="shell_command"><details>
 <summary>Tool use: **shell_command** `git status --short`</summary>
 ```
+
 Exit code: 0
 Wall time: 1.1 seconds
 Output:
 Failed to write init script: open C:\Users\ericl\AppData\Local\oh-my-posh\init.5822056963481771848.ps1: Access is denied.
- M src/Commands/System/Music/play.ts
- M src/Systems/MoonlinkEvents.ts
+M src/Commands/System/Music/play.ts
+M src/Systems/MoonlinkEvents.ts
 ?? src/Buttons/Meeting/
 ?? src/Commands/System/Meeting/
 ?? src/Menus/Meeting/
 ?? src/Modals/Meeting/
+
 ```
 </details></tool-use>
 
@@ -2016,14 +2058,16 @@ _**Agent (gpt-5.5 2026-06-13 10:33:42Z)**_
 <tool-use data-tool-type="shell" data-tool-name="shell_command"><details>
 <summary>Tool use: **shell_command** `git diff --stat`</summary>
 ```
+
 Exit code: 0
 Wall time: 1.1 seconds
 Output:
 Failed to write init script: open C:\Users\ericl\AppData\Local\oh-my-posh\init.5822056963481771848.ps1: Access is denied.
- src/Commands/System/Music/play.ts |  2 +-
- src/Systems/MoonlinkEvents.ts     | 40 ++++++++++++++++++++++++++++-----------
- 2 files changed, 30 insertions(+), 12 deletions(-)
+src/Commands/System/Music/play.ts | 2 +-
+src/Systems/MoonlinkEvents.ts | 40 ++++++++++++++++++++++++++++-----------
+2 files changed, 30 insertions(+), 12 deletions(-)
 warning: in the working copy of 'src/Systems/MoonlinkEvents.ts', LF will be replaced by CRLF the next time Git touches it
+
 ```
 </details></tool-use>
 
@@ -2032,6 +2076,7 @@ _**Agent (gpt-5.5 2026-06-13 10:33:42Z)**_
 <tool-use data-tool-type="shell" data-tool-name="shell_command"><details>
 <summary>Tool use: **shell_command** `git diff -- src\Systems\MoonlinkEvents.ts`</summary>
 ```
+
 Exit code: 0
 Wall time: 1 seconds
 Output:
@@ -2041,89 +2086,105 @@ index 9d8c4477..b90843e7 100644
 --- a/src/Systems/MoonlinkEvents.ts
 +++ b/src/Systems/MoonlinkEvents.ts
 @@ -6,7 +6,7 @@ import { MusicStateManager } from '@/Systems/Music/MusicStateManager.js'
- import MusicUtils, { deleteMessageAfter } from '@/Systems/Music/MusicUtils.js'
- import emojis from '@/libs/emoji/emoji.js'
- import { Logger } from '@/libs/utils/logger.js'
+import MusicUtils, { deleteMessageAfter } from '@/Systems/Music/MusicUtils.js'
+import emojis from '@/libs/emoji/emoji.js'
+import { Logger } from '@/libs/utils/logger.js'
 -import { EmbedBuilder, Message } from 'discord.js'
 +import { EmbedBuilder, Message, TextChannel } from 'discord.js'
- import { Track } from 'moonlink.js'
- import type { INode } from 'moonlink.js/dist/src/typings/Interfaces'
- 
+import { Track } from 'moonlink.js'
+import type { INode } from 'moonlink.js/dist/src/typings/Interfaces'
+
 @@ -63,14 +63,30 @@ export function registerMoonlinkEvents(client: PaperClient): void {
-             const db = await MusicRepository.fetchGuildSettings(player.guildId)
-             player.setVolume(db.volume)
-             player.setLoop(db.repeatMode)
+const db = await MusicRepository.fetchGuildSettings(player.guildId)
+player.setVolume(db.volume)
+player.setLoop(db.repeatMode)
+
 -            const textChannel = client.channels.cache.get(player.textChannelId)
-+            const textChannel = client.channels.cache.get(player.textChannelId) as
-+                | TextChannel
-+                | undefined
+
+*            const textChannel = client.channels.cache.get(player.textChannelId) as
+*                | TextChannel
+*                | undefined
              const status = MusicRenderer.buildPlayerStatus(player, client, track)
              if (textChannel && textChannel.isTextBased() && 'send' in textChannel) {
+
 -                await textChannel
 -                    .send(status)
 -                    .then((msg: Message) =>
 -                        MusicStateManager.setControllerMessageId(player, msg.id)
 -                    )
-+                const controllerMessageId = MusicStateManager.getControllerMessageId(player)
-+                let controllerMessage: Message | undefined
-+
-+                if (controllerMessageId) {
-+                    try {
-+                        controllerMessage = await textChannel.messages.fetch(controllerMessageId)
-+                        await controllerMessage.edit(status)
-+                    } catch {
-+                        MusicStateManager.resetControllerMessageId(player)
-+                    }
-+                }
-+
-+                if (!controllerMessage) {
-+                    await textChannel
-+                        .send(status)
-+                        .then((msg: Message) =>
-+                            MusicStateManager.setControllerMessageId(player, msg.id)
-+                        )
-+                }
- 
+
+*                const controllerMessageId = MusicStateManager.getControllerMessageId(player)
+*                let controllerMessage: Message | undefined
+*
+*                if (controllerMessageId) {
+*                    try {
+*                        controllerMessage = await textChannel.messages.fetch(controllerMessageId)
+*                        await controllerMessage.edit(status)
+*                    } catch {
+*                        MusicStateManager.resetControllerMessageId(player)
+*                    }
+*                }
+*
+*                if (!controllerMessage) {
+*                    await textChannel
+*                        .send(status)
+*                        .then((msg: Message) =>
+*                            MusicStateManager.setControllerMessageId(player, msg.id)
+*                        )
+*                }
+
                  MusicController.startProgressUpdater(player, client)
              }
+
 @@ -87,10 +103,12 @@ export function registerMoonlinkEvents(client: PaperClient): void {
-             case 'cleanup':
-             case 'replaced':
-                 try {
-+                    let shouldClearPlayer = false
+case 'cleanup':
+case 'replaced':
+try {
+
+-                    let shouldClearPlayer = false
                      if (player.loop === 'off') {
                          if (!player.queue.tracks[0] && !player.autoPlay) {
                              // 無循環且沒有下一首歌：顯示完成狀態
                              await MusicController.updatePlayerStatus(player, client, true)
-+                            shouldClearPlayer = true
+-                            shouldClearPlayer = true
                          }
                          // else：有下一首或有自動播放，由 trackStart 建立新的播放器狀態
                      } else if (player.loop === 'track') {
+
 @@ -102,12 +120,12 @@ export function registerMoonlinkEvents(client: PaperClient): void {
-                             // 佇列中只有一首歌：保持播放器狀態（因為會循環播放同一首）
-                             await MusicController.updatePlayerStatus(player, client, false)
-                         } else {
+// 佇列中只有一首歌：保持播放器狀態（因為會循環播放同一首）
+await MusicController.updatePlayerStatus(player, client, false)
+} else {
+
 -                            // 佇列中有多首歌：清除播放器狀態（下一首歌會自動播放）
 -                            await MusicController.updatePlayerStatus(player, client, true)
-+                            // 佇列中有多首歌：保留控制訊息，下一首歌開始時直接編輯同一則訊息
-+                            await MusicController.updatePlayerStatus(player, client, false)
+
+*                            // 佇列中有多首歌：保留控制訊息，下一首歌開始時直接編輯同一則訊息
+*                            await MusicController.updatePlayerStatus(player, client, false)
                          }
                      }
                      MusicController.stopProgressUpdater(player)
+
 -                    MusicController.clearPlayer(player)
-+                    if (shouldClearPlayer) MusicController.clearPlayer(player)
+
+*                    if (shouldClearPlayer) MusicController.clearPlayer(player)
                  } catch (error) {
                      MusicUtils.handleMusicError(error, client, player, '發生未知錯誤')
                  }
+
 @@ -116,9 +134,9 @@ export function registerMoonlinkEvents(client: PaperClient): void {
-             case 'stopped':
-                 try {
-                     MusicController.stopProgressUpdater(player)
+case 'stopped':
+try {
+MusicController.stopProgressUpdater(player)
+
 -                    MusicController.clearPlayer(player)
                      if (player.queue.tracks.length === 0 && !player.autoPlay) {
                          await MusicController.updatePlayerStatus(player, client, true)
-+          
+
+*
+
 ... (truncated)
+
 ```
 </details></tool-use>
 
@@ -2136,11 +2197,13 @@ _**Agent (gpt-5.5 2026-06-13 10:33:47Z)**_
 <tool-use data-tool-type="shell" data-tool-name="shell_command"><details>
 <summary>Tool use: **shell_command** `pnpm exec prettier --write src/Systems/MoonlinkEvents.ts`</summary>
 ```
+
 Exit code: 0
 Wall time: 1.8 seconds
 Output:
 Failed to write init script: open C:\Users\ericl\AppData\Local\oh-my-posh\init.5822056963481771848.ps1: Access is denied.
 [90msrc/Systems/MoonlinkEvents.ts[39m 215ms (unchanged)
+
 ```
 </details></tool-use>
 
@@ -2149,44 +2212,46 @@ _**Agent (gpt-5.5 2026-06-13 10:33:55Z)**_
 <tool-use data-tool-type="shell" data-tool-name="shell_command"><details>
 <summary>Tool use: **shell_command** `$i=58; Get-Content -Path src\Systems\MoonlinkEvents.ts | Select-Object -Skip 57 -First 34 | ForEach-Object { '{0}:{1}' -f $i, $_; $i++ }`</summary>
 ```
+
 Exit code: 0
 Wall time: 1.2 seconds
 Output:
 Failed to write init script: open C:\Users\ericl\AppData\Local\oh-my-posh\init.5822056963481771848.ps1: Access is denied.
-58:    client.moonlink.on('trackStart', async (player, track) => {
-59:        try {
-60:            if (player.data.queueEndTimeout) {
-61:                clearTimeout(player.data.queueEndTimeout as NodeJS.Timeout)
-62:            }
-63:            const db = await MusicRepository.fetchGuildSettings(player.guildId)
-64:            player.setVolume(db.volume)
-65:            player.setLoop(db.repeatMode)
-66:            const textChannel = client.channels.cache.get(player.textChannelId) as
-67:                | TextChannel
-68:                | undefined
-69:            const status = MusicRenderer.buildPlayerStatus(player, client, track)
-70:            if (textChannel && textChannel.isTextBased() && 'send' in textChannel) {
-71:                const controllerMessageId = MusicStateManager.getControllerMessageId(player)
-72:                let controllerMessage: Message | undefined
+58: client.moonlink.on('trackStart', async (player, track) => {
+59: try {
+60: if (player.data.queueEndTimeout) {
+61: clearTimeout(player.data.queueEndTimeout as NodeJS.Timeout)
+62: }
+63: const db = await MusicRepository.fetchGuildSettings(player.guildId)
+64: player.setVolume(db.volume)
+65: player.setLoop(db.repeatMode)
+66: const textChannel = client.channels.cache.get(player.textChannelId) as
+67: | TextChannel
+68: | undefined
+69: const status = MusicRenderer.buildPlayerStatus(player, client, track)
+70: if (textChannel && textChannel.isTextBased() && 'send' in textChannel) {
+71: const controllerMessageId = MusicStateManager.getControllerMessageId(player)
+72: let controllerMessage: Message | undefined
 73:
-74:                if (controllerMessageId) {
-75:                    try {
-76:                        controllerMessage = await textChannel.messages.fetch(controllerMessageId)
-77:                        await controllerMessage.edit(status)
-78:                    } catch {
-79:                        MusicStateManager.resetControllerMessageId(player)
-80:                    }
-81:                }
+74: if (controllerMessageId) {
+75: try {
+76: controllerMessage = await textChannel.messages.fetch(controllerMessageId)
+77: await controllerMessage.edit(status)
+78: } catch {
+79: MusicStateManager.resetControllerMessageId(player)
+80: }
+81: }
 82:
-83:                if (!controllerMessage) {
-84:                    await textChannel
-85:                        .send(status)
-86:                        .then((msg: Message) =>
-87:                            MusicStateManager.setControllerMessageId(player, msg.id)
-88:                        )
-89:                }
+83: if (!controllerMessage) {
+84: await textChannel
+85: .send(status)
+86: .then((msg: Message) =>
+87: MusicStateManager.setControllerMessageId(player, msg.id)
+88: )
+89: }
 90:
-91:                MusicController.startProgressUpdater(player, client)
+91: MusicController.startProgressUpdater(player, client)
+
 ```
 </details></tool-use>
 
@@ -2195,58 +2260,60 @@ _**Agent (gpt-5.5 2026-06-13 10:33:55Z)**_
 <tool-use data-tool-type="shell" data-tool-name="shell_command"><details>
 <summary>Tool use: **shell_command** `$i=100; Get-Content -Path src\Systems\MoonlinkEvents.ts | Select-Object -Skip 99 -First 48 | ForEach-Object { '{0}:{1}' -f $i, $_; $i++ }`</summary>
 ```
+
 Exit code: 0
 Wall time: 1.2 seconds
 Output:
 Failed to write init script: open C:\Users\ericl\AppData\Local\oh-my-posh\init.5822056963481771848.ps1: Access is denied.
-100:    client.moonlink.on('trackEnd', async (player, track, reason, payload) => {
-101:        switch (reason) {
-102:            case 'finished':
-103:            case 'cleanup':
-104:            case 'replaced':
-105:                try {
-106:                    let shouldClearPlayer = false
-107:                    if (player.loop === 'off') {
-108:                        if (!player.queue.tracks[0] && !player.autoPlay) {
-109:                            // ?∪儐?唬?瘝?銝?擐?嚗＊蝷箏?????                            await MusicController.updatePlayerStatus(player, client, true)
-110:                            shouldClearPlayer = true
-111:                        }
-112:                        // else嚗?銝?擐????橘???trackStart 撱箇??啁??剜?函???                    } else if (player.loop === 'track') {
-113:                        // ?格敺芰嚗???曉???                        await MusicController.updatePlayerStatus(player, client, false)
-114:                    } else if (player.loop === 'queue') {
-115:                        // 雿?敺芰璅∪?
-116:                        if (player.queue.tracks.length === 1) {
-117:                            // 雿?銝剖??擐?嚗???曉?????儐?唳?曉?銝擐?
-118:                            await MusicController.updatePlayerStatus(player, client, false)
-119:                        } else {
-120:                            // 雿?銝剜?憭?甇?靽??批閮嚗?銝擐?????亦楊頛臬?銝????                            await MusicController.updatePlayerStatus(player, client, false)
-121:                        }
-122:                    }
-123:                    MusicController.stopProgressUpdater(player)
-124:                    if (shouldClearPlayer) MusicController.clearPlayer(player)
-125:                } catch (error) {
-126:                    MusicUtils.handleMusicError(error, client, player, '?潛??芰?航炊')
-127:                }
-128:                break
+100: client.moonlink.on('trackEnd', async (player, track, reason, payload) => {
+101: switch (reason) {
+102: case 'finished':
+103: case 'cleanup':
+104: case 'replaced':
+105: try {
+106: let shouldClearPlayer = false
+107: if (player.loop === 'off') {
+108: if (!player.queue.tracks[0] && !player.autoPlay) {
+109: // ?∪儐?唬?瘝?銝?擐?嚗＊蝷箏????? await MusicController.updatePlayerStatus(player, client, true)
+110: shouldClearPlayer = true
+111: }
+112: // else嚗?銝?擐????橘???trackStart 撱箇??啁??剜?函??? } else if (player.loop === 'track') {
+113: // ?格敺芰嚗???曉??? await MusicController.updatePlayerStatus(player, client, false)
+114: } else if (player.loop === 'queue') {
+115: // 雿?敺芰璅∪?
+116: if (player.queue.tracks.length === 1) {
+117: // 雿?銝剖??擐?嚗???曉?????儐?唳?曉?銝擐?
+118: await MusicController.updatePlayerStatus(player, client, false)
+119: } else {
+120: // 雿?銝剜?憭?甇?靽??批閮嚗?銝擐?????亦楊頛臬?銝???? await MusicController.updatePlayerStatus(player, client, false)
+121: }
+122: }
+123: MusicController.stopProgressUpdater(player)
+124: if (shouldClearPlayer) MusicController.clearPlayer(player)
+125: } catch (error) {
+126: MusicUtils.handleMusicError(error, client, player, '?潛??芰?航炊')
+127: }
+128: break
 129:
-130:            case 'stopped':
-131:                try {
-132:                    MusicController.stopProgressUpdater(player)
-133:                    if (player.queue.tracks.length === 0 && !player.autoPlay) {
-134:                        await MusicController.updatePlayerStatus(player, client, true)
-135:                        MusicController.clearPlayer(player)
-136:                        MusicController.scheduleAutoLeave(player, client)
-137:                    } else {
-138:                        await MusicController.updatePlayerStatus(player, client, false)
-139:                    }
-140:                } catch (error) {
-141:                    MusicUtils.handleMusicError(error, client, player, '?潛??芰?航炊')
-142:                }
-143:                break
+130: case 'stopped':
+131: try {
+132: MusicController.stopProgressUpdater(player)
+133: if (player.queue.tracks.length === 0 && !player.autoPlay) {
+134: await MusicController.updatePlayerStatus(player, client, true)
+135: MusicController.clearPlayer(player)
+136: MusicController.scheduleAutoLeave(player, client)
+137: } else {
+138: await MusicController.updatePlayerStatus(player, client, false)
+139: }
+140: } catch (error) {
+141: MusicUtils.handleMusicError(error, client, player, '?潛??芰?航炊')
+142: }
+143: break
 144:
-145:            case 'loadFailed':
-146:                try {
-147:                    MusicController.clearPlayer(player)
+145: case 'loadFailed':
+146: try {
+147: MusicController.clearPlayer(player)
+
 ```
 </details></tool-use>
 
@@ -2255,16 +2322,18 @@ _**Agent (gpt-5.5 2026-06-13 10:33:55Z)**_
 <tool-use data-tool-type="shell" data-tool-name="shell_command"><details>
 <summary>Tool use: **shell_command** `git status --short`</summary>
 ```
+
 Exit code: 0
 Wall time: 1.3 seconds
 Output:
 Failed to write init script: open C:\Users\ericl\AppData\Local\oh-my-posh\init.5822056963481771848.ps1: Access is denied.
- M src/Commands/System/Music/play.ts
- M src/Systems/MoonlinkEvents.ts
+M src/Commands/System/Music/play.ts
+M src/Systems/MoonlinkEvents.ts
 ?? src/Buttons/Meeting/
 ?? src/Commands/System/Meeting/
 ?? src/Menus/Meeting/
 ?? src/Modals/Meeting/
+
 ```
 </details></tool-use>
 
@@ -2276,5 +2345,6 @@ _**Agent (gpt-5.5 2026-06-13 10:34:04Z)**_
 
 另外也調整了 `trackEnd/stopped` 的清理邏輯：有下一首或 autoplay 時不會先把控制面板 ID 清掉；只有真的播完、沒有下一首時才清掉狀態。這樣按 `skip` 時就會沿用原本控制面板，而不是留下舊 embed 又發新 embed。
 
-驗證：`pnpm build` 已通過。  
+驗證：`pnpm build` 已通過。
 我沒有動到工作區裡原本已存在的其他改動，例如 `src/Commands/System/Music/play.ts` 和 Meeting 相關未追蹤檔案。
+```

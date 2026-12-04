@@ -26,9 +26,8 @@ export default {
         }
 
         const filtered:
-            | number
-            | Collection<string, Message<boolean>>
-            | readonly MessageResolvable[] = fetch.filter((m: Message) => m.author.bot)
+            number | Collection<string, Message<boolean>> | readonly MessageResolvable[] =
+            fetch.filter((m: Message) => m.author.bot)
         const deletedMessages: Collection<string, Message<boolean> | PartialMessage | undefined> =
             await channel.bulkDelete(filtered, true)
         results(deletedMessages, interaction)

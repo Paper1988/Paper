@@ -5,7 +5,7 @@
 Paper has no tagged releases. Only the latest commit on the `main` branch receives security fixes.
 
 | Version         | Supported          |
-| --------------- | ------------------- |
+| --------------- | ------------------ |
 | `main` (latest) | :white_check_mark: |
 | Anything else   | :x:                |
 

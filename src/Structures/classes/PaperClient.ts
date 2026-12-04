@@ -1,4 +1,6 @@
 import { loadEvents } from '@/Structures/Handlers/eventHandler.js'
+import { EmailWorker } from '@/Systems/EmailWorker.js'
+import { EmailWorkerPoller } from '@/Systems/EmailWorkerPoller.js'
 import Giveaway from '@/Systems/Giveaway.js'
 import { ApiServer } from '@/api/index.js'
 import { Logger } from '@/libs/utils/logger.js'
@@ -8,6 +10,7 @@ import type { EventExecute } from '@/typings/event.js'
 import type { ClientOptions } from 'discord.js'
 import { Client, Collection, WebhookClient } from 'discord.js'
 import { Connectors, Manager } from 'moonlink.js'
+import mongoose from 'mongoose'
 
 export class PaperClient extends Client {
     commands: Collection<string, CommandType> = new Collection<string, CommandType>()
@@ -19,6 +22,9 @@ export class PaperClient extends Client {
     contextMenus = new Collection<string, any>()
     private errorWebhook: WebhookClient | null = null
     private apiServer: ApiServer | null = null
+    private emailWorker?: EmailWorkerPoller
+    private shuttingDown = false
+    private destroyPromise?: Promise<void>
     moonlink?: Manager
 
     constructor(options: ClientOptions) {
@@ -27,7 +33,10 @@ export class PaperClient extends Client {
         Giveaway(this)
         this.initErrorHandling()
         this.initMoonlink()
-        loadEvents(this)
+        this.once('shutdown', () => {
+            this.shuttingDown = true
+            void this.emailWorker?.stop()
+        })
     }
 
     private initMoonlink() {
@@ -147,10 +156,36 @@ export class PaperClient extends Client {
         await this.apiServer.start()
     }
 
+    startEmailWorker(): void {
+        if (this.shuttingDown || this.emailWorker || process.env.EMAIL_WORKER_ENABLED !== 'true') {
+            return
+        }
+        if (!process.env.RESEND_RECEIVING_API_KEY?.trim()) {
+            Logger.warn('Email Worker is enabled but RESEND_RECEIVING_API_KEY is missing.')
+            return
+        }
+
+        this.emailWorker = new EmailWorkerPoller(mongoose.connection, new EmailWorker())
+        this.emailWorker.start()
+    }
+
+    override destroy(): Promise<void> {
+        this.destroyPromise ??= Promise.resolve().then(async () => {
+            if (!this.shuttingDown) this.emit('shutdown')
+            await this.emailWorker?.stop()
+            this.emit('destroy')
+            await super.destroy()
+        })
+        return this.destroyPromise
+    }
+
     async start({ Production = process.env.NODE_ENV! === 'production' } = {}) {
         Logger.info(
             `>>> Starting Paper Bot in ${Production ? 'Production' : 'Development'} mode...`
         )
-        await this.login(Production ? process.env.DISCORD_TOKEN! : process.env.TEST_TOKEN!)
+        await loadEvents(this)
+        if (!this.shuttingDown) {
+            await this.login(Production ? process.env.DISCORD_TOKEN! : process.env.TEST_TOKEN!)
+        }
     }
 }

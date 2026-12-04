@@ -69,19 +69,19 @@ The project also integrates Sentry-related monitoring components, providing an e
 
 ## Technology Stack
 
-| Technology | Role |
-|---|---|
-| TypeScript | Application language and static typing |
-| Node.js | JavaScript runtime |
-| Discord.js | Discord API integration |
-| Moonlink.js | Music player and node integration |
-| Fastify | HTTP API server |
-| MongoDB | Persistent data storage |
-| Mongoose | MongoDB object modeling |
-| Redis / ioredis | Caching and Redis connectivity |
-| Sentry | Error monitoring integration |
-| pnpm | Package management |
-| Mocha / Chai | Test infrastructure |
+| Technology      | Role                                   |
+| --------------- | -------------------------------------- |
+| TypeScript      | Application language and static typing |
+| Node.js         | JavaScript runtime                     |
+| Discord.js      | Discord API integration                |
+| Moonlink.js     | Music player and node integration      |
+| Fastify         | HTTP API server                        |
+| MongoDB         | Persistent data storage                |
+| Mongoose        | MongoDB object modeling                |
+| Redis / ioredis | Caching and Redis connectivity         |
+| Sentry          | Error monitoring integration           |
+| pnpm            | Package management                     |
+| Mocha / Chai    | Test infrastructure                    |
 
 ## Architecture
 
@@ -105,7 +105,7 @@ src/
 └── index.ts              # Application entry point
 ```
 
-*The directory tree represents the intended high-level organization. Individual modules may evolve as the application develops.*
+_The directory tree represents the intended high-level organization. Individual modules may evolve as the application develops._
 
 ### Design Principles
 
@@ -151,17 +151,17 @@ Configure the required environment variables for your local environment before s
 
 ### Available Scripts
 
-| Command | Description |
-|---|---|
-| `pnpm dev` | Run the application in development mode with file watching |
-| `pnpm build` | Compile TypeScript and resolve configured path aliases |
-| `pnpm start` | Start the compiled application |
-| `pnpm build:watch` | Watch and recompile TypeScript sources |
-| `pnpm format` | Format project files with Prettier |
-| `pnpm format:check` | Check formatting without applying changes |
-| `pnpm lint:fix` | Run ESLint with automatic fixes |
-| `pnpm test` | Build the project and run the configured Mocha test suite |
-| `pnpm test:redis` | Build the project and run the Redis-specific test file |
+| Command             | Description                                                |
+| ------------------- | ---------------------------------------------------------- |
+| `pnpm dev`          | Run the application in development mode with file watching |
+| `pnpm build`        | Compile TypeScript and resolve configured path aliases     |
+| `pnpm start`        | Start the compiled application                             |
+| `pnpm build:watch`  | Watch and recompile TypeScript sources                     |
+| `pnpm format`       | Format project files with Prettier                         |
+| `pnpm format:check` | Check formatting without applying changes                  |
+| `pnpm lint:fix`     | Run ESLint with automatic fixes                            |
+| `pnpm test`         | Build the project and run the configured Mocha test suite  |
+| `pnpm test:redis`   | Build the project and run the Redis-specific test file     |
 
 The test scripts compile the project before executing tests. Tests that depend on external services may also require the corresponding services to be available.
 

@@ -64,8 +64,7 @@ export function registerMoonlinkEvents(client: PaperClient): void {
             player.setVolume(db.volume)
             player.setLoop(db.repeatMode)
             const textChannel = client.channels.cache.get(player.textChannelId) as
-                | TextChannel
-                | undefined
+                TextChannel | undefined
             const status = MusicRenderer.buildPlayerStatus(player, client, track)
             if (textChannel && textChannel.isTextBased() && 'send' in textChannel) {
                 const controllerMessageId = MusicStateManager.getControllerMessageId(player)

@@ -70,6 +70,7 @@ export default {
         }
 
         mongoose.set('strictQuery', false)
+        client.startEmailWorker()
         await connectToDB()
 
         try {
@@ -88,9 +89,7 @@ export default {
                 }
                 if (mongoose.connection.readyState !== 1 && mongoose.connection.readyState !== 2) {
                     Logger.info('🔄 嘗試重新連線至 MongoDB...')
-                    connectToDB(0, 3).catch((err) =>
-                        Logger.error('健康檢查重連失敗:', err.stack)
-                    )
+                    connectToDB(0, 3).catch((err) => Logger.error('健康檢查重連失敗:', err.stack))
                 }
             } else {
                 Logger.info(`MongoDB 健康檢查通過 (延遲: ${healthStatus.details.ping}ms)`)
@@ -118,7 +117,10 @@ export default {
                             await endGiveaway(giveaway.messageId, client)
                             Logger.info(`成功結束抽獎活動: ${giveaway.messageId}`)
                         } catch (error) {
-                            Logger.error(`結束抽獎活動時發生錯誤 (ID: ${giveaway.messageId}):`, error)
+                            Logger.error(
+                                `結束抽獎活動時發生錯誤 (ID: ${giveaway.messageId}):`,
+                                error
+                            )
                             await Giveaway.updateOne(
                                 { messageId: giveaway.messageId },
                                 { $set: { ended: true, hasError: true } }
@@ -252,7 +254,9 @@ async function endGiveaway(messageId: string, client: PaperClient): Promise<void
 
         const endEmbed = EmbedBuilder.from(message.embeds[0]!)
             .setColor('Green')
-            .setDescription(originalDesc + `\n\n<:person:1265561455529562154> | 得獎者：${winnerMentions}`)
+            .setDescription(
+                originalDesc + `\n\n<:person:1265561455529562154> | 得獎者：${winnerMentions}`
+            )
 
         const endButtons = new ActionRowBuilder<ButtonBuilder>().addComponents(
             new ButtonBuilder()
@@ -283,7 +287,9 @@ async function endGiveaway(messageId: string, client: PaperClient): Promise<void
         await safeDbOperation(() => giveaway.save())
 
         await safeDbOperation(async () => {
-            const existingStats = await GiveawayStats.findOne({ guildId: giveaway.guildId }).maxTimeMS(10000)
+            const existingStats = await GiveawayStats.findOne({
+                guildId: giveaway.guildId
+            }).maxTimeMS(10000)
             const stats = existingStats ?? new GiveawayStats({ guildId: giveaway.guildId })
 
             stats.activeGiveaways = Math.max(0, (stats.activeGiveaways ?? 0) - 1)
