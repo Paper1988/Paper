@@ -57,6 +57,10 @@ DATABASE_URI='mongodb://127.0.0.1:27017/paper_email_dev?replicaSet=rs0' \
 pnpm email:worker 100
 ```
 
+To check connectivity and MongoDB topology before processing events, add
+`--check` in place of the batch size. This check skips indexes, queue processing,
+and Resend, and uses the same explicit development `DATABASE_URI`.
+
 The worker creates the existing schema indexes when needed and processes up to
 100 events per invocation by default. It stops when no event is due. Run it
 again after the retry time to process events it put back in the queue. The bot
