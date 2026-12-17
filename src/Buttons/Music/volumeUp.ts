@@ -13,9 +13,7 @@ export default {
         await interaction.deferReply()
 
         const music = client.musicManager
-        const access = await authorizeMusic(interaction, client, 'volume', (current) =>
-            Math.min(100, current + 10)
-        )
+        const access = await authorizeMusic(interaction, client, 'volume', 'up')
         if (!access) return
         const { player } = access
         if (!music || !player?.currentTrack) {
@@ -27,6 +25,9 @@ export default {
         }
 
         const volume = access.target!
+        if (volume === player.volume) {
+            return interaction.editReply('音量已達可調整的界限。').then(deleteMessageAfter)
+        }
         await music.setVolume(player.guildId, volume)
 
         await MusicController.updatePlayerStatus(player, client)

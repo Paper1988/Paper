@@ -7,7 +7,12 @@ import {
     type GuildMember
 } from 'discord.js'
 import MusicDB from '@/Structures/Schemas/MusicDB.js'
-import { denial, musicPermissions, authorizeMusic } from '@/Systems/Music/MusicPermissions.js'
+import {
+    denial,
+    musicPermissions,
+    authorizeMusic,
+    volumeButtonTarget
+} from '@/Systems/Music/MusicPermissions.js'
 import type { MusicPlayerSnapshot } from '@/Systems/Music/types.js'
 import type { PaperClient } from '@/Structures/classes/PaperClient.js'
 import play from '@/Commands/System/Music/play.js'
@@ -112,6 +117,26 @@ describe('Music permissions', () => {
             for (const mode of ['everyone', 'requester', 'strict'])
                 assert.deepEqual(check(mode, role), { enqueue: true, track: true, player: false })
         }
+    })
+
+    it('steps toward button boundaries without reversing direction or changing direct limits', () => {
+        for (const [current, up, down] of [
+            [0, 10, 0],
+            [5, 15, 5],
+            [10, 20, 10],
+            [15, 25, 10],
+            [40, 50, 30],
+            [45, 50, 35],
+            [50, 50, 40],
+            [55, 55, 45],
+            [80, 80, 70]
+        ] as const) {
+            assert.equal(volumeButtonTarget(current, false, 'up'), up)
+            assert.equal(volumeButtonTarget(current, false, 'down'), down)
+        }
+        assert.equal(volumeButtonTarget(95, true, 'up'), 100)
+        assert.equal(volumeButtonTarget(5, true, 'down'), 0)
+        assert.equal(volumeButtonTarget(50, true, 'up'), 60)
     })
 
     it('allows ordinary reductions above 50 and enforces both volume ranges', () => {

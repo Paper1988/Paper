@@ -60,6 +60,15 @@ export async function resolveMusicAccess(
     return { player, permissions, channelId: live?.voice.channelId }
 }
 
+export function volumeButtonTarget(current: number, full: boolean, direction: 'up' | 'down') {
+    if (direction === 'up') {
+        const maximum = full ? 100 : 50
+        return current >= maximum ? current : Math.min(maximum, current + 10)
+    }
+    const minimum = full ? 0 : 10
+    return current <= minimum ? current : Math.max(minimum, current - 10)
+}
+
 export function denial({ permissions, player }: MusicAccess, scope: MusicScope, volume?: number) {
     if (scope === 'read') return
     if (!permissions.enqueue) return '請先加入 Paper 所在的語音頻道。'
@@ -80,14 +89,17 @@ export async function authorizeMusic(
     interaction: RepliableInteraction,
     client: PaperClient,
     scope: MusicScope,
-    volume?: number | ((current: number) => number),
+    volume?: number | 'up' | 'down',
     expectedChannel?: string
 ) {
     const member = interaction.guild?.members.cache.get(interaction.user.id)
     let content = '請在你所屬的伺服器內操作。'
     if (member) {
         const access = await resolveMusicAccess(client, member, scope)
-        const target = typeof volume === 'function' ? volume(access.player?.volume ?? 50) : volume
+        const target =
+            typeof volume === 'string'
+                ? volumeButtonTarget(access.player?.volume ?? 50, access.permissions.player, volume)
+                : volume
         const reason =
             expectedChannel && access.channelId !== expectedChannel
                 ? '語音頻道已變更，請重新操作。'
