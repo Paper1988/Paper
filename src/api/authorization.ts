@@ -95,24 +95,17 @@ export async function authorizeMusicRequest(
     request: FastifyRequest,
     reply: FastifyReply,
     guildId: string,
-    scope: MusicScope,
-    options: { expectedChannel?: string; volume?: unknown } = {}
+    scope: Exclude<MusicScope, 'volume'>,
+    options: { expectedChannel?: string } = {}
 ) {
     const member = await getGuildMember(client, request, reply, guildId)
     if (!member) return null
-    const { expectedChannel, volume } = options
-    if (
-        scope === 'volume' &&
-        (typeof volume !== 'number' || !Number.isFinite(volume) || volume < 0 || volume > 100)
-    ) {
-        reply.code(400).send({ message: '音量必須介於 0% 到 100%。' })
-        return null
-    }
+    const { expectedChannel } = options
     const access = await resolveMusicAccess(client, member, scope)
     const message =
         expectedChannel && access.channelId !== expectedChannel
             ? '語音頻道已變更，請重新操作。'
-            : denial(access, scope, typeof volume === 'number' ? volume : undefined)
+            : denial(access, scope)
     if (message) {
         reply.code(403).send({ message })
         return null

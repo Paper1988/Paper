@@ -1,5 +1,7 @@
 import type { PaperClient } from '@/Structures/classes/PaperClient.js'
-import type { FastifyInstance } from 'fastify'
+import { changeVolume } from '@/Systems/Music/MusicVolume.js'
+import type { MusicPlayerSnapshot } from '@/Systems/Music/types.js'
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { ChannelType } from 'discord.js'
 import Genius from 'genius-lyrics-axios'
 import { cleanGeniusLyrics } from '@/libs/utils/cleanGeniusLyrics.js'
@@ -31,6 +33,34 @@ export function registerMusicRoutes(
     const getPlayer = (guildId: string) =>
         client.musicManager?.getPlayer(guildId) ?? Promise.resolve(null)
     const musicLimit = () => rateLimit(30, 60_000)
+
+    const controlStatus = (latest: MusicPlayerSnapshot) => ({
+        ok: true,
+        playing: latest.playing || latest.paused,
+        paused: latest.paused,
+        position: latest.position ?? 0,
+        volume: latest.volume,
+        repeatMode: latest.loop,
+        autoPlay: latest.autoPlay
+    })
+
+    const updateVolume = async (
+        request: FastifyRequest, reply: FastifyReply, guildId: string, value: unknown,
+        includeStatus = false
+    ) => {
+        const member = await getGuildMember(client, request, reply, guildId)
+        if (!member) return
+        if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 100) {
+            return reply.code(400).send({ message: '音量必須介於 0% 到 100%。' })
+        }
+        const result = await changeVolume(client, member, value)
+        if (!result.ok) return reply.code(result.status).send({ message: result.message })
+        if (includeStatus) {
+            const latest = await getPlayer(guildId)
+            return reply.send(controlStatus(latest ?? { ...result.player, volume: value }))
+        }
+        return reply.send({ ok: true, volume: value })
+    }
 
     // Batch playback status so the dashboard does not poll every guild queue.
     fastify.get(
@@ -581,14 +611,7 @@ export function registerMusicRoutes(
         { preHandler: musicLimit() },
         async (request, reply) => {
             const { guildId } = request.params
-            const volume = request.body?.volume
-            const access = await authorizeMusicRequest(client, request, reply, guildId, 'volume', {
-                volume
-            })
-            if (!access || typeof volume !== 'number') return
-            if (!access.player) return reply.code(400).send({ message: '目前沒有音樂播放器' })
-            await client.musicManager!.setVolume(guildId, volume)
-            return reply.send({ ok: true, volume })
+            return updateVolume(request, reply, guildId, request.body?.volume)
         }
     )
 
@@ -653,15 +676,10 @@ export function registerMusicRoutes(
         async (request, reply) => {
             const { guildId } = request.params
             const { action, value } = request.body ?? {}
+            if (action === 'volume') return updateVolume(request, reply, guildId, value, true)
             const scope =
-                action === 'pause' || action === 'resume' || action === 'skip'
-                    ? 'track'
-                    : action === 'volume'
-                      ? 'volume'
-                      : 'player'
-            const access = await authorizeMusicRequest(client, request, reply, guildId, scope, {
-                volume: value
-            })
+                action === 'pause' || action === 'resume' || action === 'skip' ? 'track' : 'player'
+            const access = await authorizeMusicRequest(client, request, reply, guildId, scope)
             if (!access) return
             const { player } = access
 
@@ -696,10 +714,6 @@ export function registerMusicRoutes(
                     case 'stop':
                         await client.musicManager!.destroyPlayer(guildId)
                         return reply.send({ ok: true, stopped: true })
-                    case 'volume':
-                        if (typeof value !== 'number') return
-                        await client.musicManager!.setVolume(guildId, value)
-                        break
                     case 'loop':
                         if (value !== 'off' && value !== 'track' && value !== 'queue') {
                             return reply
@@ -727,15 +741,7 @@ export function registerMusicRoutes(
                 }
 
                 const latest = (await getPlayer(guildId)) ?? player
-                return reply.send({
-                    ok: true,
-                    playing: latest.playing || latest.paused,
-                    paused: latest.paused,
-                    position: latest.position ?? 0,
-                    volume: latest.volume,
-                    repeatMode: latest.loop,
-                    autoPlay: latest.autoPlay
-                })
+                return reply.send(controlStatus(latest))
             } catch (error) {
                 fastify.log.error(error, '音樂控制操作失敗')
                 return reply.code(500).send({ message: '音樂控制操作失敗' })

@@ -35,15 +35,25 @@ export class MusicSessionManager {
         return session
     }
 
-    // Only enqueue at event/timer boundaries. A running job must never await its own tail.
+    // Event callbacks need a handled rejection. Request handlers need the result.
     serialize(guildId: string, work: () => Promise<void>): Promise<void> {
+        return this.runExclusive(guildId, work).catch((error) => {
+            console.error('Music lifecycle error', guildId, error)
+        })
+    }
+
+    // A running job must never await its own tail.
+    runExclusive<T>(guildId: string, work: () => Promise<T>): Promise<T> {
         const result = (this.pending.get(guildId) ?? Promise.resolve()).then(work)
-        const tail = result.catch((error) => console.error('Music lifecycle error', guildId, error))
+        const tail = result.then(
+            () => undefined,
+            () => undefined
+        )
         this.pending.set(guildId, tail)
         void tail.then(() => {
             if (this.pending.get(guildId) === tail) this.pending.delete(guildId)
         })
-        return tail
+        return result
     }
 
     get(guildId: string): MusicSession {

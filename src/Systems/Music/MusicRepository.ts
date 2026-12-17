@@ -18,6 +18,15 @@ const REPEAT_MODE_MAP: Record<number, GuildMusicSettings['repeatMode']> = {
 // ==================== MusicRepository ====================
 
 export class MusicRepository {
+    static async saveVolume(guildId: string, volume: number): Promise<void> {
+        const saved = await MusicDB.findOneAndUpdate(
+            { GuildID: guildId },
+            { $set: { volume } },
+            { upsert: true, returnDocument: 'after' }
+        )
+        if (!saved) throw new Error('Volume update was not acknowledged')
+    }
+
     /**
      * 從資料庫讀取伺服器的音樂設定
      * 若無記錄則回傳預設值

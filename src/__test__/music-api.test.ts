@@ -2,7 +2,12 @@ import assert from 'node:assert/strict'
 import type { FastifyInstance } from 'fastify'
 import type { PaperClient } from '@/Structures/classes/PaperClient.js'
 import MusicDB from '@/Structures/Schemas/MusicDB.js'
-import { Collection, type ChatInputCommandInteraction } from 'discord.js'
+import { MusicSessionManager } from '@/Systems/Music/MusicSessionManager.js'
+import { MusicRepository } from '@/Systems/Music/MusicRepository.js'
+import volumeCommand from '@/Commands/System/Music/volume.js'
+import volumeUp from '@/Buttons/Music/volumeUp.js'
+import volumeDown from '@/Buttons/Music/volumeDown.js'
+import { Collection, type ChatInputCommandInteraction, type ButtonInteraction } from 'discord.js'
 import settingsCommand from '@/Commands/System/Music/settings.js'
 import { ApiServer } from '@/api/server.js'
 
@@ -33,7 +38,9 @@ describe('Dashboard music integration', () => {
         const client = {
             isReady: () => true,
             guilds: { cache: new Map([[guildId, guild]]) },
+            musicSessions: new MusicSessionManager(),
             musicManager: {
+                isCurrent: () => true,
                 getPlayer: async () => ({
                     guildId,
                     voiceChannelId: 'vc',
@@ -58,12 +65,28 @@ describe('Dashboard music integration', () => {
         const app = (server as unknown as { fastify: FastifyInstance }).fastify
         const secret = process.env.PAPER_API_SECRET
         const findOne = MusicDB.findOne
-        const settings = { DJModeEnabled: true, DJRoleID: 'dj', DJPermissionMode: 'strict' }
+        const update = MusicDB.findOneAndUpdate
+        const writes: number[] = []
+        const settings = {
+            volume: 80,
+            DJModeEnabled: true,
+            DJRoleID: 'dj',
+            DJPermissionMode: 'strict'
+        }
         const headers = { authorization: 'Bearer test', 'x-discord-id': id }
         const base = `/api/guilds/${guildId}/music`
         const pause = () => app.inject({ method: 'POST', url: base + '/pause', headers })
         try {
             process.env.PAPER_API_SECRET = 'test'
+            MusicDB.findOneAndUpdate = (async (
+                filter: unknown,
+                change: { $set: { volume: number } }
+            ) => {
+                assert.deepEqual(filter, { GuildID: guildId })
+                settings.volume = change.$set.volume
+                writes.push(settings.volume)
+                return settings
+            }) as unknown as typeof update
             MusicDB.findOne = (async () => settings) as unknown as typeof findOne
             assert.equal((await app.inject('/health')).statusCode, 200)
             assert.equal((await app.inject('/api/bot-status')).statusCode, 401)
@@ -107,6 +130,34 @@ describe('Dashboard music integration', () => {
             assert.equal((await control('volume', 10)).statusCode, 200)
             assert.equal((await setVolume(0)).statusCode, 403)
             assert.equal(volume, 10)
+            assert.deepEqual(writes, [70, 10])
+            assert.equal((await MusicRepository.fetchGuildSettings(guildId)).volume, 10)
+            assert.equal((await control('volume', 101)).statusCode, 400)
+            const interaction = {
+                guild,
+                guildId,
+                user: { id },
+                deferReply: async () => {},
+                editReply: async () => {},
+                options: { getNumber: () => 45 }
+            }
+            await volumeCommand.execute(
+                interaction as unknown as ChatInputCommandInteraction,
+                client
+            )
+            await volumeUp.execute(interaction as unknown as ButtonInteraction, client)
+            await volumeUp.execute(interaction as unknown as ButtonInteraction, client)
+            interaction.options.getNumber = () => 55
+            await volumeCommand.execute(
+                interaction as unknown as ChatInputCommandInteraction,
+                client
+            )
+            assert.equal(volume, 50)
+            assert.equal((await setVolume(15)).statusCode, 200)
+            await volumeDown.execute(interaction as unknown as ButtonInteraction, client)
+            await volumeDown.execute(interaction as unknown as ButtonInteraction, client)
+            assert.deepEqual(writes, [70, 10, 45, 50, 15, 10])
+            assert.equal((await MusicRepository.fetchGuildSettings(guildId)).volume, volume)
             assert.equal(
                 (await app.inject({ method: 'DELETE', url: base + '/queue', headers })).statusCode,
                 403
@@ -153,6 +204,7 @@ describe('Dashboard music integration', () => {
             assert.ok(limited.headers['retry-after'])
             assert.equal((await app.inject({ url: base + '/queue', headers })).statusCode, 200)
         } finally {
+            MusicDB.findOneAndUpdate = update
             MusicDB.findOne = findOne
             if (secret === undefined) delete process.env.PAPER_API_SECRET
             else process.env.PAPER_API_SECRET = secret

@@ -73,8 +73,7 @@ export default {
 
             const music = client.musicManager
             const settings = await MusicRepository.fetchGuildSettings(interaction.guild!.id)
-            const checkVoice = () =>
-                authorizeMusic(interaction, client, 'enqueue', undefined, VoiceChannel.id)
+            const checkVoice = () => authorizeMusic(interaction, client, 'enqueue', VoiceChannel.id)
             if (!(await checkVoice())) return
             const player = await music.getOrCreatePlayer({
                 guildId: interaction.guild!.id,

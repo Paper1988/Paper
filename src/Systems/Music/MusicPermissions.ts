@@ -88,23 +88,18 @@ export function denial({ permissions, player }: MusicAccess, scope: MusicScope, 
 export async function authorizeMusic(
     interaction: RepliableInteraction,
     client: PaperClient,
-    scope: MusicScope,
-    volume?: number | 'up' | 'down',
+    scope: Exclude<MusicScope, 'volume'>,
     expectedChannel?: string
 ) {
     const member = interaction.guild?.members.cache.get(interaction.user.id)
     let content = '請在你所屬的伺服器內操作。'
     if (member) {
         const access = await resolveMusicAccess(client, member, scope)
-        const target =
-            typeof volume === 'string'
-                ? volumeButtonTarget(access.player?.volume ?? 50, access.permissions.player, volume)
-                : volume
         const reason =
             expectedChannel && access.channelId !== expectedChannel
                 ? '語音頻道已變更，請重新操作。'
-                : denial(access, scope, target)
-        if (!reason) return { ...access, target }
+                : denial(access, scope)
+        if (!reason) return access
         content = reason
     }
     if (interaction.deferred || interaction.replied) await interaction.editReply({ content })

@@ -45,8 +45,7 @@ export default {
         try {
             const db = await MusicRepository.fetchGuildSettings(interaction.guild!)
             const music = client.musicManager
-            if (!(await authorizeMusic(interaction, client, 'enqueue', undefined, VoiceChannel.id)))
-                return
+            if (!(await authorizeMusic(interaction, client, 'enqueue', VoiceChannel.id))) return
             const player = await music.getOrCreatePlayer({
                 guildId: interaction.guildId!,
                 voiceChannelId: VoiceChannel.id,
@@ -75,17 +74,10 @@ export default {
             }
 
             const track = result.tracks[0] as MusicTrack
-            if (!(await authorizeMusic(interaction, client, 'enqueue', undefined, VoiceChannel.id)))
-                return
+            if (!(await authorizeMusic(interaction, client, 'enqueue', VoiceChannel.id))) return
             await music.enqueue(player.guildId, [track])
 
-            const access = await authorizeMusic(
-                interaction,
-                client,
-                'enqueue',
-                undefined,
-                VoiceChannel.id
-            )
+            const access = await authorizeMusic(interaction, client, 'enqueue', VoiceChannel.id)
             if (!access) return
             const latest = access.player
             if (
