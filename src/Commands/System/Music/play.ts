@@ -72,14 +72,16 @@ export default {
                 )
             const before = await checkPlayback()
             if (!before) return
-            if (before.player?.playbackId !== player.playbackId)
+            if (before.player?.playbackId !== player.playbackId) {
                 return interaction.editReply('播放狀態已變更，請重新操作。')
+            }
             await addTracksToQueue(music, guild!.id, result)
             const after = await checkPlayback()
             if (!after) return
             const latest = after.player
-            if (latest && latest.playbackId === player.playbackId)
+            if (latest && latest.playbackId === player.playbackId) {
                 await handlePlayback(music, latest, skip && !!player.currentTrack)
+            }
 
             await interaction.deleteReply().catch(() => {})
 

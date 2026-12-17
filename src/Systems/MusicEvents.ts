@@ -68,8 +68,9 @@ export function registerMusicEvents(client: PaperClient): void {
             if (!current()) return
 
             const latest = await music.getPlayer(guildId)
-            if (!current() || !latest?.currentTrack || latest.playbackId !== player.playbackId)
+            if (!current() || !latest?.currentTrack || latest.playbackId !== player.playbackId) {
                 return
+            }
             try {
                 await MusicController.renderStatus(latest, client)
             } finally {
@@ -89,8 +90,9 @@ export function registerMusicEvents(client: PaperClient): void {
             !session ||
             session.playerId !== player.playerId ||
             (session.playbackId && session.playbackId !== player.playbackId)
-        )
+        ) {
             return
+        }
         void sessions.serialize(guildId, async () => {
             if (sessions.peek(guildId) !== session || session.queueEndTimeout) return
             const latest = await music.getPlayer(guildId)
@@ -100,8 +102,9 @@ export function registerMusicEvents(client: PaperClient): void {
                 latest.playbackId !== player.playbackId ||
                 sessions.peek(guildId) !== session ||
                 !music.isCurrent(latest)
-            )
+            ) {
                 return
+            }
             sessions.clearProgressUpdater(guildId)
             try {
                 if (track) await MusicController.renderStatus(latest, client, true, track)
@@ -143,8 +146,9 @@ export function registerMusicEvents(client: PaperClient): void {
             MusicUtils.handleMusicError(error, client, player, '播放歌曲時發生錯誤')
             const msg = `${emojis.outage} | 播放 [${track?.title ?? '未知歌曲'}] 時發生錯誤，已自動跳過`
             await MusicUtils.sendQueueMessage(player, client, msg, 'Red')
-            if (!providerHandlesRecovery && music.isCurrent(player))
+            if (!providerHandlesRecovery && music.isCurrent(player)) {
                 await music.skip(player.guildId)
+            }
         } catch (err) {
             Logger.error('處理 trackException 事件時發生錯誤:', err)
         }

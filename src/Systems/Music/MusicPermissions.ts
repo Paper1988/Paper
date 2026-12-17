@@ -73,13 +73,15 @@ export function denial({ permissions, player }: MusicAccess, scope: MusicScope, 
     if (scope === 'read') return
     if (!permissions.enqueue) return '請先加入 Paper 所在的語音頻道。'
     if (scope === 'volume') {
-        if (volume == null || !Number.isFinite(volume) || volume < 0 || volume > 100)
+        if (volume == null || !Number.isFinite(volume) || volume < 0 || volume > 100) {
             return '音量必須介於 0% 到 100%。'
+        }
         if (
             !permissions.player &&
             (volume < 10 || (volume > 50 && volume >= (player?.volume ?? 50)))
-        )
+        ) {
             return '你可以將音量設為 10% 到 50%，或調低目前高於 50% 的音量。'
+        }
     }
     if (scope === 'track' && !permissions.track) return '只有 DJ 或目前歌曲的點歌者可以操作這首歌。'
     if (scope === 'player' && !permissions.player) return '你目前沒有播放器控制權，請聯絡 DJ。'

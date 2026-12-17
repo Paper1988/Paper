@@ -50,8 +50,9 @@ export class MusicController {
                 updating ||
                 session.progressUpdater !== interval ||
                 Date.now() < (session.nextControllerRefresh ?? 0)
-            )
+            ) {
                 return
+            }
             updating = true
             void sessions
                 .serialize(guildId, async () => {
@@ -64,8 +65,9 @@ export class MusicController {
                         latest.paused ||
                         !music.isCurrent(player) ||
                         latest.playbackId !== player.playbackId
-                    )
+                    ) {
                         return
+                    }
                     await MusicController.renderStatus(latest, client)
                 })
                 .then(() => {
@@ -106,8 +108,9 @@ export class MusicController {
                 !snapshot?.currentTrack ||
                 !music.isCurrent(snapshot) ||
                 ('playbackId' in player && player.playbackId !== snapshot.playbackId)
-            )
+            ) {
                 return
+            }
             await MusicController.renderStatus(snapshot, client, completed)
         })
     }
@@ -131,8 +134,9 @@ export class MusicController {
                 typeof error === 'object' &&
                 'code' in error &&
                 error.code === RESTJSONErrorCodes.UnknownMessage
-            )
+            ) {
                 return 'deleted'
+            }
             throw error
         }
     }
@@ -203,13 +207,14 @@ export class MusicController {
             const current = () => !sessions.peek(guildId)
             if (!current()) return
             const channel = client.channels.cache.get(textChannelId) as TextChannel | undefined
-            if (channel)
+            if (channel) {
                 await MusicController.editExisting(
                     channel,
                     id,
                     current,
                     MusicRenderer.buildPlayerStatus(player, client, currentTrack, true)
                 )
+            }
         })
     }
 
@@ -282,8 +287,9 @@ export class MusicController {
             void sessions.serialize(guildId, async () => {
                 if (session.queueEndTimeout !== timeout) return
                 const latest = await music.getPlayer(guildId)
-                if (sessions.peek(guildId) !== session || session.queueEndTimeout !== timeout)
+                if (sessions.peek(guildId) !== session || session.queueEndTimeout !== timeout) {
                     return
+                }
                 sessions.clearQueueEndTimeout(guildId)
                 if (
                     !latest ||
@@ -293,8 +299,9 @@ export class MusicController {
                     latest.queue.length ||
                     latest.playbackId !== player.playbackId ||
                     !music.isCurrent(latest)
-                )
+                ) {
                     return
+                }
                 await music.destroyPlayer(guildId, 'queueEndTimeout')
                 if (sessions.peek(guildId)) return
                 const channel = client.channels.cache.get(textChannelId)

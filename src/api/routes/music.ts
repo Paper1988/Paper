@@ -6,11 +6,7 @@ import { ChannelType } from 'discord.js'
 import Genius from 'genius-lyrics-axios'
 import { cleanGeniusLyrics } from '@/libs/utils/cleanGeniusLyrics.js'
 import { MusicRepository } from '@/Systems/Music/MusicRepository.js'
-import {
-    authorizeMusicRequest,
-    authorizeGuildMember,
-    getGuildMember
-} from '../authorization.js'
+import { authorizeMusicRequest, authorizeGuildMember, getGuildMember } from '../authorization.js'
 import type { RateLimit } from '../rateLimit.js'
 
 export function registerMusicRoutes(
@@ -45,7 +41,10 @@ export function registerMusicRoutes(
     })
 
     const updateVolume = async (
-        request: FastifyRequest, reply: FastifyReply, guildId: string, value: unknown,
+        request: FastifyRequest,
+        reply: FastifyReply,
+        guildId: string,
+        value: unknown,
         includeStatus = false
     ) => {
         const member = await getGuildMember(client, request, reply, guildId)
@@ -160,7 +159,9 @@ export function registerMusicRoutes(
                 canEnqueue: permissions.enqueue,
                 canAdjustVolume: permissions.enqueue && !!player
             }
-            if (!player?.currentTrack) return reply.send({ playing: false, tracks: [], ...controls })
+            if (!player?.currentTrack) {
+                return reply.send({ playing: false, tracks: [], ...controls })
+            }
 
             return reply.send({
                 playing: true,

@@ -103,8 +103,9 @@ describe('Music permissions', () => {
                 const permissions = check('everyone', 'dj', enabled)
                 const access = { permissions, player, channelId: channel?.id }
                 assert.equal(denial(access, 'read'), undefined)
-                for (const scope of ['enqueue', 'track', 'player', 'volume'] as const)
+                for (const scope of ['enqueue', 'track', 'player', 'volume'] as const) {
                     assert.ok(denial(access, scope, 40))
+                }
             }
         }
     })
@@ -114,8 +115,9 @@ describe('Music permissions', () => {
         roles.add('dj')
         guild.roles.cache.clear()
         for (const role of ['dj', null]) {
-            for (const mode of ['everyone', 'requester', 'strict'])
+            for (const mode of ['everyone', 'requester', 'strict']) {
                 assert.deepEqual(check(mode, role), { enqueue: true, track: true, player: false })
+            }
         }
     })
 
@@ -151,8 +153,9 @@ describe('Music permissions', () => {
             [40, 50],
             [50, 10],
             [0, 10]
-        ] as const)
+        ] as const) {
             assert.ok(allowed(from, to))
+        }
         for (const [from, to] of [
             [50, 60],
             [70, 80],
@@ -160,8 +163,9 @@ describe('Music permissions', () => {
             [70, 70],
             [20, 9],
             [50, 51]
-        ] as const)
+        ] as const) {
             assert.ok(!allowed(from, to))
+        }
         roles.add('dj')
         for (const value of [0, 100]) assert.ok(allowed(50, value))
         for (const value of [-1, 101, NaN, Infinity]) assert.ok(!allowed(50, value))
@@ -313,8 +317,9 @@ describe('Music permissions', () => {
         try {
             MusicDB.findOneAndUpdate = (async (_: unknown, change: unknown) =>
                 writes.push(change)) as unknown as typeof update
-            for (const command of [djPermission, djMode, djBind, djCreate, djUnbind])
+            for (const command of [djPermission, djMode, djBind, djCreate, djUnbind]) {
                 await command.execute(interaction)
+            }
             assert.equal(replies, 5)
             assert.equal(writes.length, 0)
             admin = true

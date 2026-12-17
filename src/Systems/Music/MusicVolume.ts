@@ -51,8 +51,9 @@ export async function changeVolume(
                 // Lavalink mutates local volume before awaiting its node response.
                 await music.setVolume(guildId, volume)
                 const live = await resolveMusicAccess(client, member, 'volume')
-                if (!music.isCurrent(player) || live.player?.playbackId !== player.playbackId)
+                if (!music.isCurrent(player) || live.player?.playbackId !== player.playbackId) {
                     return stale
+                }
                 // Reductions above 50% must be compared against the pre-change volume.
                 const revoked = denial({ ...live, player }, 'volume', volume)
                 if (revoked) return { ok: false, status: 403, message: revoked }
