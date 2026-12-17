@@ -1,11 +1,9 @@
 import type { PaperClient } from '@/Structures/classes/PaperClient.js'
 import { deleteMessageAfter } from '@/libs/utils/messageUtils.js'
-import { MusicController } from '@/Systems/Music/MusicController.js'
 import emojis from '@/libs/emoji/emoji.js'
 import type { ButtonType } from '@/typings/component.js'
 import {
     ButtonInteraction,
-    GuildMember,
     LabelBuilder,
     MessageFlags,
     ModalBuilder,
@@ -16,13 +14,6 @@ import {
 export default {
     id: 'addSong',
     async execute(interaction: ButtonInteraction, client: PaperClient) {
-        if (!(await MusicController.validateDJRole(interaction, client))) return
-
-        const member = interaction.member! as GuildMember
-        const VoiceChannel = member.voice.channel
-
-        if (!(await MusicController.validateVoiceChannel(interaction, client, VoiceChannel))) return
-
         const music = client.musicManager
         const player = await music?.getPlayer(interaction.guildId!)
         if (!music || !player?.currentTrack) {

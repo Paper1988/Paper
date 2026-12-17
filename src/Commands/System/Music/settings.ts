@@ -1,22 +1,28 @@
+import { authorizeMusic } from '@/Systems/Music/MusicPermissions.js'
 import emojis from '@/libs/emoji/emoji.js'
 import type { PaperClient } from '@/Structures/classes/PaperClient.js'
 import MusicDB from '@/Structures/Schemas/MusicDB.js'
 import { deleteMessageAfter } from '@/libs/utils/messageUtils.js'
 import { MusicController } from '@/Systems/Music/MusicController.js'
 import type { SubCommandType } from '@/typings/command.js'
-import { ChatInputCommandInteraction, EmbedBuilder, GuildMember, MessageFlags } from 'discord.js'
+import { ChatInputCommandInteraction, EmbedBuilder, MessageFlags } from 'discord.js'
 
 export default {
     subCommand: 'music.settings',
     async execute(interaction: ChatInputCommandInteraction, client: PaperClient) {
         const { options } = interaction
-        const member = interaction.member! as GuildMember
-        const VoiceChannel = member.voice.channel
-
-        if (!(await MusicController.validateVoiceChannel(interaction, client, VoiceChannel))) return
 
         const music = client.musicManager
-        const player = await music?.getPlayer(interaction.guildId!)
+        const action = options.getString('options')
+        const scope =
+            action === 'queue'
+                ? 'read'
+                : action === 'skip' || action === 'togglePause'
+                  ? 'track'
+                  : 'player'
+        const access = await authorizeMusic(interaction, client, scope)
+        if (!access) return
+        const { player } = access
         if (!music || !player?.currentTrack) {
             return await interaction
                 .reply({
@@ -32,7 +38,7 @@ export default {
         let normalizedMode: number
         let leftSongs: number
 
-        switch (options.getString('options')) {
+        switch (action) {
             case 'skip':
                 if (!queue[0] && !player.autoPlay) {
                     return interaction.reply({
@@ -45,21 +51,13 @@ export default {
                 })
 
             case 'stop':
-                await MusicController.updatePlayerStatus(player, client, true)
                 if (!music.isCurrent(player)) {
                     return interaction.reply({
                         content: `${emojis.warning} | 播放狀態已變更，請重新操作。`,
                         flags: MessageFlags.Ephemeral
                     })
                 }
-                await music.stop(player.guildId)
-                if (client.musicSessions.peek(player.guildId)?.playbackId !== player.playbackId) {
-                    return interaction.reply({
-                        content: `${emojis.warning} | 播放狀態已變更，請重新操作。`,
-                        flags: MessageFlags.Ephemeral
-                    })
-                }
-                await music.disconnect(player.guildId)
+                await MusicController.destroyWithStatus(player, client)
 
                 return interaction.reply({
                     content: '<:stop:1265562218498363422> | 成功停止音樂並退出語音頻道'

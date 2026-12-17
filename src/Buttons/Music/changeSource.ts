@@ -1,11 +1,10 @@
-import { MusicController } from '@/Systems/Music/MusicController.js'
+import { authorizeMusic } from '@/Systems/Music/MusicPermissions.js'
 import type { PaperClient } from '@/Structures/classes/PaperClient.js'
 import emojis from '@/libs/emoji/emoji.js'
 import type { ButtonType } from '@/typings/component.js'
 import {
     ActionRowBuilder,
     ButtonInteraction,
-    GuildMember,
     MessageFlags,
     ModalBuilder,
     TextInputBuilder,
@@ -15,15 +14,9 @@ import {
 export default {
     id: 'changeSource',
     async execute(interaction: ButtonInteraction, client: PaperClient) {
-        if (!(await MusicController.validateDJRole(interaction, client))) return
-        const member = interaction.member! as GuildMember
-        if (
-            !(await MusicController.validateVoiceChannel(interaction, client, member.voice.channel))
-        ) {
-            return
-        }
-
-        const player = await client.musicManager?.getPlayer(interaction.guildId!)
+        const access = await authorizeMusic(interaction, client, 'track')
+        if (!access) return
+        const { player } = access
         const currentTrack = player?.currentTrack
         if (!player || !currentTrack) {
             return interaction.reply({

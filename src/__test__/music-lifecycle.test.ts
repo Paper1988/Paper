@@ -4,6 +4,7 @@ import { Client } from 'discord.js'
 import type { LavalinkManager, Player, Track } from 'lavalink-client'
 import type { PaperClient } from '../Structures/classes/PaperClient.js'
 import { registerMusicEvents } from '../Systems/MusicEvents.js'
+import { MusicController } from '../Systems/Music/MusicController.js'
 import { MusicManager } from '../Systems/Music/MusicManager.js'
 import { MusicRepository } from '../Systems/Music/MusicRepository.js'
 import { MusicSessionManager } from '../Systems/Music/MusicSessionManager.js'
@@ -104,7 +105,7 @@ function fixture() {
         manager.emit('queueEnd', player, track, {} as never)
     }
     const drain = (guildId = 'g') => sessions.serialize(guildId, async () => {})
-    return { sessions, music, manager, create, start, end, track, message, channel, effects, drain }
+    return { client, sessions, music, manager, create, start, end, track, message, channel, effects, drain }
 }
 
 describe('Music lifecycle ordering', () => {
@@ -123,6 +124,31 @@ describe('Music lifecycle ordering', () => {
         MusicRepository.fetchGuildSettings = settings
         f.sessions.cleanupAll()
         mock.timers.reset()
+    })
+
+    it('stops before editing Discord and protects a player recreated during the edit', async () => {
+        f.start(f.create())
+        await f.drain()
+        const entered = gate()
+        const edit = gate()
+        f.message.edit = async () => {
+            entered.release()
+            await edit.waiting
+            return f.message
+        }
+        const player = (await f.music.getPlayer('g'))!
+        const stopping = MusicController.destroyWithStatus(player, f.client)
+        await entered.waiting
+        assert.ok(f.effects.includes('destroy'))
+        assert.equal(await f.music.getPlayer('g'), null)
+        f.start(f.create())
+        edit.release()
+        await stopping
+        await f.drain()
+        const current = f.sessions.peek('g')
+        assert.notEqual(current?.playbackId, player.playbackId)
+        assert.ok(current?.progressUpdater)
+        assert.equal(current?.controllerMessageId, 'controller')
     })
 
     it('invalidates a blocked start even when a loop reuses the track object, independently per guild', async () => {

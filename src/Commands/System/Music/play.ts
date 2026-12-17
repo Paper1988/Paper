@@ -1,3 +1,4 @@
+import { authorizeMusic } from '@/Systems/Music/MusicPermissions.js'
 import type { PaperClient } from '@/Structures/classes/PaperClient.js'
 import { deleteMessageAfter } from '@/libs/utils/messageUtils.js'
 import { MusicController } from '@/Systems/Music/MusicController.js'
@@ -40,8 +41,6 @@ export default {
             const music = client.musicManager
             if (!music) throw new Error('Music manager is not initialized')
 
-            const player = await getOrCreatePlayer(music, guild!.id, voiceChannel!.id, channel!.id)
-
             const actualSearchValue = await resolveSearchQuery(interaction, search)
             if (!actualSearchValue) return
 
@@ -52,9 +51,36 @@ export default {
 
             if (!(await validateSearchResult(interaction, result))) return
 
+            const settings = await MusicRepository.fetchGuildSettings(guild!.id)
+            const checkVoice = () =>
+                authorizeMusic(interaction, client, 'enqueue', undefined, voiceChannel!.id)
+            if (!(await checkVoice())) return
+            const player = await music.getOrCreatePlayer({
+                guildId: guild!.id,
+                voiceChannelId: voiceChannel!.id,
+                textChannelId: channel!.id,
+                volume: settings.volume,
+                loop: settings.repeatMode,
+                autoPlay: settings.autoplay
+            })
+            const checkPlayback = () =>
+                authorizeMusic(
+                    interaction,
+                    client,
+                    skip && player.currentTrack ? 'track' : 'enqueue',
+                    undefined,
+                    voiceChannel!.id
+                )
+            const before = await checkPlayback()
+            if (!before) return
+            if (before.player?.playbackId !== player.playbackId)
+                return interaction.editReply('播放狀態已變更，請重新操作。')
             await addTracksToQueue(music, guild!.id, result)
-            const latest = await music.getPlayer(player.guildId)
-            if (latest) await handlePlayback(music, latest, skip)
+            const after = await checkPlayback()
+            if (!after) return
+            const latest = after.player
+            if (latest && latest.playbackId === player.playbackId)
+                await handlePlayback(music, latest, skip && !!player.currentTrack)
 
             await interaction.deleteReply().catch(() => {})
 
@@ -66,26 +92,6 @@ export default {
         }
     }
 } as SubCommandType
-
-/**
- * 取得或建立音樂播放器
- */
-async function getOrCreatePlayer(
-    music: MusicManager,
-    guildId: string,
-    voiceChannelId: string,
-    textChannelId: string
-): Promise<MusicPlayerSnapshot> {
-    const settings = await MusicRepository.fetchGuildSettings(guildId)
-    return music.getOrCreatePlayer({
-        guildId,
-        voiceChannelId,
-        textChannelId,
-        volume: settings.volume,
-        loop: settings.repeatMode,
-        autoPlay: settings.autoplay
-    })
-}
 
 /**
  * 解析使用者的搜尋字串 (處理 Token 以及 YouTube 阻擋)

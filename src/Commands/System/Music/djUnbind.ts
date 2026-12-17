@@ -21,7 +21,7 @@ export default {
 
             await unbindDJRole(guild.id)
             return interaction.reply({
-                content: '已解除 DJ 身份組綁定。重新綁定前，任何成員都無法操作音樂控制面板或 Dashboard 播放控制。',
+                content: '已解除 DJ 身份組綁定。DJ 模式開啟時，仍可加入歌曲及控制自己點播的歌曲，但不會授予臨時播放器控制權。',
                 flags: MessageFlags.Ephemeral
             })
         } catch (error) {

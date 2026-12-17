@@ -1,6 +1,5 @@
 import type { PaperClient } from '@/Structures/classes/PaperClient.js'
 import { deleteMessageAfter } from '@/libs/utils/messageUtils.js'
-import { MusicController } from '@/Systems/Music/MusicController.js'
 import emojis from '@/libs/emoji/emoji.js'
 import type { ButtonType } from '@/typings/component.js'
 import {
@@ -9,7 +8,6 @@ import {
     ButtonInteraction,
     ButtonStyle,
     EmbedBuilder,
-    GuildMember,
     MessageFlags,
     TextChannel
 } from 'discord.js'
@@ -20,10 +18,6 @@ export default {
     id: 'lyrics',
     async execute(interaction: ButtonInteraction, client: PaperClient) {
         await interaction.deferReply({ flags: MessageFlags.Ephemeral })
-        const member = interaction.member! as GuildMember
-        const voiceChannel = member.voice.channel
-
-        if (!(await MusicController.validateVoiceChannel(interaction, client, voiceChannel))) return
 
         const player = await client.musicManager?.getPlayer(interaction.guildId!)
         const track = player?.currentTrack

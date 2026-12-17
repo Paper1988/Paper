@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import type { Client } from 'discord.js'
 import {
@@ -161,7 +162,8 @@ export class LavalinkClientAdapter implements MusicAdapter {
     private identity(player: Player) {
         let identity = this.identities.get(player)
         if (!identity) {
-            identity = { playerId: Symbol(), playbackId: Symbol() }
+            // A UUID description lets Redis-backed source menus identify this exact playback.
+            identity = { playerId: Symbol(), playbackId: Symbol(randomUUID()) }
             this.identities.set(player, identity)
         }
         return identity
@@ -541,7 +543,7 @@ export class LavalinkClientAdapter implements MusicAdapter {
             if (payload?.track?.encoded && payload.track.encoded !== track.encoded) return
             // Loops can reuse the exact same provider track object.
             const identity = this.identity(player)
-            identity.playbackId = Symbol()
+            identity.playbackId = Symbol(randomUUID())
             this.startedTracks.set(track, { ...identity })
             // NodeLink can report a mirror only when playback actually starts.
             const info = payload?.track?.pluginInfo

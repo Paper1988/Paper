@@ -1,25 +1,22 @@
+import { authorizeMusic } from '@/Systems/Music/MusicPermissions.js'
 import MusicDB from '@/Structures/Schemas/MusicDB.js'
 import type { PaperClient } from '@/Structures/classes/PaperClient.js'
 import { deleteMessageAfter } from '@/libs/utils/messageUtils.js'
 import { MusicController } from '@/Systems/Music/MusicController.js'
 import emojis from '@/libs/emoji/emoji.js'
 import type { ButtonType } from '@/typings/component.js'
-import { MessageFlags, type ButtonInteraction, type GuildMember } from 'discord.js'
+import { MessageFlags, type ButtonInteraction } from 'discord.js'
 
 export default {
     id: 'loop',
     async execute(interaction: ButtonInteraction, client: PaperClient) {
-        if (!(await MusicController.validateDJRole(interaction, client))) return
-
         await interaction.deferReply()
-        const member = interaction.member! as GuildMember
         const guild = interaction.guild!
-        const VoiceChannel = member.voice.channel
-
-        if (!(await MusicController.validateVoiceChannel(interaction, client, VoiceChannel))) return
 
         const music = client.musicManager
-        const player = await music?.getPlayer(interaction.guildId!)
+        const access = await authorizeMusic(interaction, client, 'player')
+        if (!access) return
+        const { player } = access
         if (!music || !player?.currentTrack) {
             return await interaction
                 .editReply({

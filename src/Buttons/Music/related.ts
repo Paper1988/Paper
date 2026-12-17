@@ -1,23 +1,17 @@
+import { authorizeMusic } from '@/Systems/Music/MusicPermissions.js'
 import type { PaperClient } from '@/Structures/classes/PaperClient.js'
 import { deleteMessageAfter } from '@/libs/utils/messageUtils.js'
 import { MusicController } from '@/Systems/Music/MusicController.js'
 import emojis from '@/libs/emoji/emoji.js'
 import type { ButtonType } from '@/typings/component.js'
-import { ButtonInteraction, EmbedBuilder, GuildMember, MessageFlags } from 'discord.js'
+import { ButtonInteraction, EmbedBuilder, MessageFlags } from 'discord.js'
 
 const RECOMMENDATION_LIMIT = 5
 
 export default {
     id: 'related',
     async execute(interaction: ButtonInteraction, client: PaperClient) {
-        if (!(await MusicController.validateDJRole(interaction, client))) return
-
         await interaction.deferReply({ flags: MessageFlags.Ephemeral })
-
-        const member = interaction.member! as GuildMember
-        const voiceChannel = member.voice.channel
-
-        if (!(await MusicController.validateVoiceChannel(interaction, client, voiceChannel))) return
 
         const music = client.musicManager
         const player = await music?.getPlayer(interaction.guildId!)
@@ -57,13 +51,17 @@ export default {
                 })
             }
 
-            await music.enqueue(player.guildId, recommendations)
-            if (!player.playing && !player.paused) await music.play(player.guildId)
-            await MusicController.updatePlayerStatus(player, client)
+            const access = await authorizeMusic(interaction, client, 'read')
+            if (!access) return
+            const added = access.permissions.enqueue && music.isCurrent(player)
+            if (added) {
+                await music.enqueue(player.guildId, recommendations)
+                await MusicController.updatePlayerStatus(player, client)
+            }
 
             const embed = new EmbedBuilder()
                 .setColor(0xa3a3a3)
-                .setTitle('已加入推薦歌曲')
+                .setTitle(added ? '已加入推薦歌曲' : '推薦歌曲')
                 .setDescription(
                     recommendations
                         .map(

@@ -1,4 +1,3 @@
-import { MusicController } from '@/Systems/Music/MusicController.js'
 import type { PaperClient } from '@/Structures/classes/PaperClient.js'
 import emojis from '@/libs/emoji/emoji.js'
 import { Logger } from '@/libs/utils/logger.js'
@@ -15,7 +14,6 @@ import type { MusicTrack } from '@/Systems/Music/types.js'
 export default {
     id: 'addSong',
     async execute(interaction: ModalSubmitInteraction, client: PaperClient) {
-        if (!(await MusicController.validateDJRole(interaction, client))) return
         const songName = interaction.fields.getTextInputValue('songName')
 
         if (!client.musicManager) {

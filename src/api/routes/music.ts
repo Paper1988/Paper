@@ -5,11 +5,9 @@ import Genius from 'genius-lyrics-axios'
 import { cleanGeniusLyrics } from '@/libs/utils/cleanGeniusLyrics.js'
 import { MusicRepository } from '@/Systems/Music/MusicRepository.js'
 import {
-    authorizeDJ,
-    authorizeGuildManager,
+    authorizeMusicRequest,
     authorizeGuildMember,
-    getGuildMember,
-    hasGuildDJRole
+    getGuildMember
 } from '../authorization.js'
 import type { RateLimit } from '../rateLimit.js'
 
@@ -123,16 +121,20 @@ export function registerMusicRoutes(
         { preHandler: musicLimit() },
         async (request, reply) => {
             const { guildId } = request.params
-            if (!(await authorizeGuildMember(client, request, reply, guildId))) return
-            const userId = request.headers['x-discord-id'] as string
-            const canControl = await hasGuildDJRole(client, guildId, userId)
-            const player = await getPlayer(guildId)
-
-            if (!player?.currentTrack) return reply.send({ playing: false, tracks: [], canControl })
+            const access = await authorizeMusicRequest(client, request, reply, guildId, 'read')
+            if (!access) return
+            const { player, permissions } = access
+            const controls = {
+                canControl: permissions.player,
+                canControlTrack: permissions.track,
+                canEnqueue: permissions.enqueue,
+                canAdjustVolume: permissions.enqueue && !!player
+            }
+            if (!player?.currentTrack) return reply.send({ playing: false, tracks: [], ...controls })
 
             return reply.send({
                 playing: true,
-                canControl,
+                ...controls,
                 paused: player.paused,
                 position: player.position ?? 0,
                 repeatMode: player.loop,
@@ -170,9 +172,9 @@ export function registerMusicRoutes(
         { preHandler: musicLimit() },
         async (request, reply) => {
             const { guildId } = request.params
-            if (!(await authorizeDJ(client, request, reply, guildId))) return
-
-            const player = await getPlayer(guildId)
+            const access = await authorizeMusicRequest(client, request, reply, guildId, 'player')
+            if (!access) return
+            const { player } = access
             if (!player?.currentTrack || (!player.playing && !player.paused)) {
                 return reply.code(409).send({ message: '目前沒有正在播放的音樂' })
             }
@@ -249,9 +251,9 @@ export function registerMusicRoutes(
         { preHandler: musicLimit() },
         async (request, reply) => {
             const { guildId } = request.params
-            if (!(await authorizeDJ(client, request, reply, guildId))) return
-
-            const player = await getPlayer(guildId)
+            const access = await authorizeMusicRequest(client, request, reply, guildId, 'track')
+            if (!access) return
+            const { player } = access
             const position = request.body?.position
             const track = player?.currentTrack
 
@@ -291,8 +293,9 @@ export function registerMusicRoutes(
         { preHandler: musicLimit() },
         async (request, reply) => {
             const { guildId } = request.params
-            if (!(await authorizeDJ(client, request, reply, guildId))) return
-            const player = await getPlayer(guildId)
+            const access = await authorizeMusicRequest(client, request, reply, guildId, 'track')
+            if (!access) return
+            const { player } = access
 
             if (!player || (!player.playing && !player.paused)) {
                 return reply.code(400).send({ message: '目前沒有在播放音樂' })
@@ -307,8 +310,9 @@ export function registerMusicRoutes(
         { preHandler: musicLimit() },
         async (request, reply) => {
             const { guildId } = request.params
-            if (!(await authorizeDJ(client, request, reply, guildId))) return
-            const player = await getPlayer(guildId)
+            const access = await authorizeMusicRequest(client, request, reply, guildId, 'track')
+            if (!access) return
+            const { player } = access
 
             if (!player || (!player.playing && !player.paused)) {
                 return reply.code(400).send({ message: '目前沒有在播放音樂' })
@@ -325,8 +329,9 @@ export function registerMusicRoutes(
         { preHandler: musicLimit() },
         async (request, reply) => {
             const { guildId } = request.params
-            if (!(await authorizeDJ(client, request, reply, guildId))) return
-            const player = await getPlayer(guildId)
+            const access = await authorizeMusicRequest(client, request, reply, guildId, 'track')
+            if (!access) return
+            const { player } = access
 
             if (!player?.currentTrack) {
                 return reply.code(400).send({ message: '目前沒有在播放音樂' })
@@ -379,7 +384,8 @@ export function registerMusicRoutes(
         { preHandler: musicLimit() },
         async (request, reply) => {
             const { guildId } = request.params
-            if (!(await authorizeDJ(client, request, reply, guildId))) return
+            const member = await getGuildMember(client, request, reply, guildId)
+            if (!member) return
             const rawUrl = request.body?.url
             const url = typeof rawUrl === 'string' ? rawUrl.trim() : ''
             if (!url || url.length > 2000) {
@@ -390,8 +396,6 @@ export function registerMusicRoutes(
                 return reply.code(503).send({ message: '音樂服務尚未初始化' })
             }
 
-            const member = await getGuildMember(client, request, reply, guildId)
-            if (!member) return
             const voiceChannel = member.voice.channel
             if (!voiceChannel || !voiceChannel.isVoiceBased()) {
                 return reply
@@ -423,6 +427,11 @@ export function registerMusicRoutes(
                 if (!track) return reply.code(404).send({ message: '找不到歌曲' })
 
                 const settings = existing ? null : await MusicRepository.fetchGuildSettings(guildId)
+                const checkVoice = () =>
+                    authorizeMusicRequest(client, request, reply, guildId, 'enqueue', {
+                        expectedChannel: voiceChannel.id
+                    })
+                if (!(await checkVoice())) return
                 const player = await music.getOrCreatePlayer({
                     guildId,
                     voiceChannelId: voiceChannel.id,
@@ -431,8 +440,17 @@ export function registerMusicRoutes(
                     loop: settings?.repeatMode,
                     autoPlay: settings?.autoplay
                 })
+                if (!(await checkVoice())) return
                 await music.enqueue(guildId, [track])
-                const started = !player.currentTrack && !player.playing && !player.paused
+                const access = await checkVoice()
+                if (!access) return
+                const current = access.player
+                const started =
+                    !!current &&
+                    current.playerId === player.playerId &&
+                    !current.currentTrack &&
+                    !current.playing &&
+                    !current.paused
                 if (started) await music.play(guildId)
                 const latest = await music.getPlayer(guildId)
                 return reply.send({
@@ -544,8 +562,9 @@ export function registerMusicRoutes(
         { preHandler: musicLimit() },
         async (request, reply) => {
             const { guildId } = request.params
-            if (!(await authorizeDJ(client, request, reply, guildId))) return
-            const player = await getPlayer(guildId)
+            const access = await authorizeMusicRequest(client, request, reply, guildId, 'player')
+            if (!access) return
+            const { player } = access
             if (!player?.currentTrack) {
                 return reply.code(400).send({ message: '目前沒有正在播放的音樂' })
             }
@@ -562,18 +581,12 @@ export function registerMusicRoutes(
         { preHandler: musicLimit() },
         async (request, reply) => {
             const { guildId } = request.params
-            if (!(await authorizeDJ(client, request, reply, guildId))) return
-            const player = await getPlayer(guildId)
             const volume = request.body?.volume
-            if (!player) return reply.code(400).send({ message: '目前沒有音樂播放器' })
-            if (
-                typeof volume !== 'number' ||
-                !Number.isFinite(volume) ||
-                volume < 0 ||
-                volume > 100
-            ) {
-                return reply.code(400).send({ message: 'volume 必須是 0 到 100 之間的數字' })
-            }
+            const access = await authorizeMusicRequest(client, request, reply, guildId, 'volume', {
+                volume
+            })
+            if (!access || typeof volume !== 'number') return
+            if (!access.player) return reply.code(400).send({ message: '目前沒有音樂播放器' })
             await client.musicManager!.setVolume(guildId, volume)
             return reply.send({ ok: true, volume })
         }
@@ -584,8 +597,9 @@ export function registerMusicRoutes(
         { preHandler: musicLimit() },
         async (request, reply) => {
             const { guildId } = request.params
-            if (!(await authorizeDJ(client, request, reply, guildId))) return
-            const player = await getPlayer(guildId)
+            const access = await authorizeMusicRequest(client, request, reply, guildId, 'player')
+            if (!access) return
+            const { player } = access
             const mode = request.body?.mode
             if (!player) return reply.code(400).send({ message: '目前沒有音樂播放器' })
             if (mode !== 'off' && mode !== 'track' && mode !== 'queue') {
@@ -601,8 +615,9 @@ export function registerMusicRoutes(
         { preHandler: musicLimit() },
         async (request, reply) => {
             const { guildId } = request.params
-            if (!(await authorizeDJ(client, request, reply, guildId))) return
-            const player = await getPlayer(guildId)
+            const access = await authorizeMusicRequest(client, request, reply, guildId, 'player')
+            if (!access) return
+            const { player } = access
             if (!player?.currentTrack) {
                 return reply.code(400).send({ message: '目前沒有正在播放的音樂' })
             }
@@ -619,8 +634,9 @@ export function registerMusicRoutes(
         { preHandler: musicLimit() },
         async (request, reply) => {
             const { guildId } = request.params
-            if (!(await authorizeDJ(client, request, reply, guildId))) return
-            const player = await getPlayer(guildId)
+            const access = await authorizeMusicRequest(client, request, reply, guildId, 'player')
+            if (!access) return
+            const { player } = access
             const enabled = request.body?.enabled
             if (!player) return reply.code(400).send({ message: '目前沒有音樂播放器' })
             if (typeof enabled !== 'boolean') {
@@ -636,9 +652,18 @@ export function registerMusicRoutes(
         { preHandler: musicLimit() },
         async (request, reply) => {
             const { guildId } = request.params
-            if (!(await authorizeDJ(client, request, reply, guildId))) return
-            const player = await getPlayer(guildId)
             const { action, value } = request.body ?? {}
+            const scope =
+                action === 'pause' || action === 'resume' || action === 'skip'
+                    ? 'track'
+                    : action === 'volume'
+                      ? 'volume'
+                      : 'player'
+            const access = await authorizeMusicRequest(client, request, reply, guildId, scope, {
+                volume: value
+            })
+            if (!access) return
+            const { player } = access
 
             if (!player) return reply.code(400).send({ message: '目前沒有音樂播放器' })
 
@@ -672,16 +697,7 @@ export function registerMusicRoutes(
                         await client.musicManager!.destroyPlayer(guildId)
                         return reply.send({ ok: true, stopped: true })
                     case 'volume':
-                        if (
-                            typeof value !== 'number' ||
-                            !Number.isFinite(value) ||
-                            value < 0 ||
-                            value > 100
-                        ) {
-                            return reply
-                                .code(400)
-                                .send({ message: 'value 必須是 0 到 100 之間的音量' })
-                        }
+                        if (typeof value !== 'number') return
                         await client.musicManager!.setVolume(guildId, value)
                         break
                     case 'loop':
@@ -732,8 +748,9 @@ export function registerMusicRoutes(
         { preHandler: musicLimit() },
         async (request, reply) => {
             const { guildId } = request.params
-            if (!(await authorizeGuildManager(client, request, reply, guildId))) return
-            const player = await getPlayer(guildId)
+            const access = await authorizeMusicRequest(client, request, reply, guildId, 'player')
+            if (!access) return
+            const { player } = access
 
             if (!player) return reply.code(400).send({ message: '目前沒有在播放音樂' })
             await client.musicManager!.destroyPlayer(guildId)

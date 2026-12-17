@@ -1,23 +1,19 @@
+import { authorizeMusic } from '@/Systems/Music/MusicPermissions.js'
 import type { PaperClient } from '@/Structures/classes/PaperClient.js'
 import { deleteMessageAfter } from '@/libs/utils/messageUtils.js'
-import { MusicController } from '@/Systems/Music/MusicController.js'
 import emojis from '@/libs/emoji/emoji.js'
 import type { ButtonType } from '@/typings/component.js'
-import type { ButtonInteraction, GuildMember } from 'discord.js'
+import type { ButtonInteraction } from 'discord.js'
 
 export default {
     id: 'stop',
     async execute(interaction: ButtonInteraction, client: PaperClient) {
-        if (!(await MusicController.validateDJRole(interaction, client))) return
-
         await interaction.deferReply()
-        const member = interaction.member! as GuildMember
-        const VoiceChannel = member.voice.channel
-
-        if (!(await MusicController.validateVoiceChannel(interaction, client, VoiceChannel))) return
 
         const music = client.musicManager
-        const player = await music?.getPlayer(interaction.guildId!)
+        const access = await authorizeMusic(interaction, client, 'player')
+        if (!access) return
+        const { player } = access
         if (!music || !player?.currentTrack) {
             return await interaction
                 .editReply({
@@ -26,7 +22,7 @@ export default {
                 .then(deleteMessageAfter)
         }
 
-        await MusicController.updatePlayerStatus(player, client, true)
+        // The track/queue end handler completes the controller after the stop.
         if (!music.isCurrent(player)) {
             return interaction.editReply({
                 content: `${emojis.warning} | 播放狀態已變更，請重新操作。`

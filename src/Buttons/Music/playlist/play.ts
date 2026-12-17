@@ -1,3 +1,4 @@
+import { authorizeMusic } from '@/Systems/Music/MusicPermissions.js'
 import Playlist from '@/Structures/Schemas/Playlist.js'
 import { PaperClient } from '@/Structures/classes/PaperClient.js'
 import { deleteMessageAfter } from '@/libs/utils/messageUtils.js'
@@ -72,6 +73,9 @@ export default {
 
             const music = client.musicManager
             const settings = await MusicRepository.fetchGuildSettings(interaction.guild!.id)
+            const checkVoice = () =>
+                authorizeMusic(interaction, client, 'enqueue', undefined, VoiceChannel.id)
+            if (!(await checkVoice())) return
             const player = await music.getOrCreatePlayer({
                 guildId: interaction.guild!.id,
                 voiceChannelId: VoiceChannel.id,
@@ -107,10 +111,19 @@ export default {
                     .then(deleteMessageAfter)
             }
 
+            if (!(await checkVoice())) return
             await music.enqueue(player.guildId, tracks)
 
-            const latest = await music.getPlayer(player.guildId)
-            if (latest && !latest.playing && !latest.paused) {
+            const access = await checkVoice()
+            if (!access) return
+            const latest = access.player
+            if (
+                latest &&
+                latest.playerId === player.playerId &&
+                !latest.currentTrack &&
+                !latest.playing &&
+                !latest.paused
+            ) {
                 await music.play(player.guildId)
             }
 

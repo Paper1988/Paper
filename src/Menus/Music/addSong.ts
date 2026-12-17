@@ -1,4 +1,4 @@
-import { MusicController } from '@/Systems/Music/MusicController.js'
+import { authorizeMusic } from '@/Systems/Music/MusicPermissions.js'
 import type { PaperClient } from '@/Structures/classes/PaperClient.js'
 import { MusicRepository } from '@/Systems/Music/MusicRepository.js'
 import emojis from '@/libs/emoji/emoji.js'
@@ -10,7 +10,6 @@ import type { MusicTrack } from '@/Systems/Music/types.js'
 export default {
     id: 'addSong',
     async execute(interaction: AnySelectMenuInteraction, client: PaperClient) {
-        if (!(await MusicController.validateDJRole(interaction, client))) return
         const songUrl = interaction.values[0]
 
         if (!interaction.member || !(interaction.member instanceof GuildMember)) {
@@ -46,6 +45,8 @@ export default {
         try {
             const db = await MusicRepository.fetchGuildSettings(interaction.guild!)
             const music = client.musicManager
+            if (!(await authorizeMusic(interaction, client, 'enqueue', undefined, VoiceChannel.id)))
+                return
             const player = await music.getOrCreatePlayer({
                 guildId: interaction.guildId!,
                 voiceChannelId: VoiceChannel.id,
@@ -74,10 +75,26 @@ export default {
             }
 
             const track = result.tracks[0] as MusicTrack
+            if (!(await authorizeMusic(interaction, client, 'enqueue', undefined, VoiceChannel.id)))
+                return
             await music.enqueue(player.guildId, [track])
 
-            const latest = await music.getPlayer(player.guildId)
-            if (latest && !latest.playing && !latest.paused) {
+            const access = await authorizeMusic(
+                interaction,
+                client,
+                'enqueue',
+                undefined,
+                VoiceChannel.id
+            )
+            if (!access) return
+            const latest = access.player
+            if (
+                latest &&
+                latest.playerId === player.playerId &&
+                !latest.currentTrack &&
+                !latest.playing &&
+                !latest.paused
+            ) {
                 await music.play(player.guildId)
             }
 

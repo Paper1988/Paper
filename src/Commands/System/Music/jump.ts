@@ -1,23 +1,21 @@
+import { authorizeMusic } from '@/Systems/Music/MusicPermissions.js'
 import type { PaperClient } from '@/Structures/classes/PaperClient.js'
 import { deleteMessageAfter } from '@/libs/utils/messageUtils.js'
-import { MusicController } from '@/Systems/Music/MusicController.js'
 import emojis from '@/libs/emoji/emoji.js'
 import { Logger } from '@/libs/utils/logger.js'
-import { ChatInputCommandInteraction, GuildMember, MessageFlags } from 'discord.js'
+import { ChatInputCommandInteraction, MessageFlags } from 'discord.js'
 
 export default {
     subCommand: 'music.jump',
     async execute(interaction: ChatInputCommandInteraction, client: PaperClient) {
         const { options } = interaction
-        const member = interaction.member! as GuildMember
-        const VoiceChannel = member.voice.channel!
 
         const position = options.getNumber('position')!
 
-        if (!(await MusicController.validateVoiceChannel(interaction, client, VoiceChannel))) return
-
         const music = client.musicManager
-        const player = await music?.getPlayer(interaction.guildId!)
+        const access = await authorizeMusic(interaction, client, 'player')
+        if (!access) return
+        const { player } = access
         if (!music || !player?.currentTrack) {
             return await interaction
                 .reply({

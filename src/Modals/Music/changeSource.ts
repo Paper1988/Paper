@@ -1,4 +1,4 @@
-import { MusicController } from '@/Systems/Music/MusicController.js'
+import { authorizeMusic } from '@/Systems/Music/MusicPermissions.js'
 import type { PaperClient } from '@/Structures/classes/PaperClient.js'
 import { cacheSetJsonWithTTL } from '@/libs/utils/redis.js'
 import emojis from '@/libs/emoji/emoji.js'
@@ -19,6 +19,7 @@ const CACHE_TTL_SECONDS = 120
 interface CachedSourceChoices {
     guildId: string
     userId: string
+    playbackKey: string
     currentIdentifier: string
     currentUri: string | null
     candidates: MusicTrack[]
@@ -36,7 +37,6 @@ function formatDuration(ms: number): string {
 export default {
     id: 'changeSource',
     async execute(interaction: ModalSubmitInteraction, client: PaperClient) {
-        if (!(await MusicController.validateDJRole(interaction, client))) return
         const guild = interaction.guild
         const music = client.musicManager
         if (!guild || !music) {
@@ -46,19 +46,13 @@ export default {
             })
         }
 
-        const player = await music.getPlayer(guild.id)
+        const access = await authorizeMusic(interaction, client, 'track')
+        if (!access) return
+        const { player } = access
         const currentTrack = player?.currentTrack
         if (!player || !currentTrack) {
             return interaction.reply({
                 content: `${emojis.warning} | 目前沒有正在播放的音樂!`,
-                flags: MessageFlags.Ephemeral
-            })
-        }
-
-        const member = await guild.members.fetch(interaction.user.id).catch(() => null)
-        if (!member || member.voice.channelId !== player.voiceChannelId) {
-            return interaction.reply({
-                content: `${emojis.warning} | 請先加入 Paper 所在的語音頻道。`,
                 flags: MessageFlags.Ephemeral
             })
         }
@@ -106,6 +100,7 @@ export default {
             const cacheValue: CachedSourceChoices = {
                 guildId: guild.id,
                 userId: interaction.user.id,
+                playbackKey: player.playbackId.description!,
                 currentIdentifier: currentTrack.identifier,
                 currentUri: currentTrack.uri,
                 candidates

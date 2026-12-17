@@ -30,7 +30,7 @@ export class MusicRepository {
         if (!db) return { volume: 50, repeatMode: 'off', autoplay: false }
 
         return {
-            volume: db.volume,
+            volume: Math.min(100, Math.max(0, db.volume ?? 50)),
             repeatMode: REPEAT_MODE_MAP[db.repeatMode as number] ?? 'off',
             autoplay: db.autoplay
         }
