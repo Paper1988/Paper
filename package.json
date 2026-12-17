@@ -9,7 +9,8 @@
         "build:watch": "tsc && (concurrently \"tsc -w\" \"tsc-alias -w\")",
         "start": "node dist/index.js",
         "dev": "tsx watch src/index.ts",
-        "lint:fix": "eslint ./src --ext .ts --fix",
+        "lint": "eslint src",
+        "lint:fix": "eslint src --fix",
         "test": "pnpm build && mocha dist/__test__/**/*.test.js --timeout 10000",
         "test:redis": "pnpm build && mocha dist/__test__/redis.test.js --timeout 10000"
     },
