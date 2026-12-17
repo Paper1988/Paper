@@ -1,13 +1,12 @@
 import { deleteMessageAfter } from '@/libs/utils/messageUtils.js'
 import type { PaperClient } from '@/Structures/classes/PaperClient.js'
 import { MusicController } from '@/Systems/Music/MusicController.js'
-import { MusicRenderer } from '@/Systems/Music/MusicRenderer.js'
 import { MusicRepository } from '@/Systems/Music/MusicRepository.js'
 import type { MusicPlayerSnapshot, MusicTrack } from './Music/types.js'
 import { MusicUtils } from '@/Systems/Music/MusicUtils.js'
 import emojis from '@/libs/emoji/emoji.js'
 import { Logger } from '@/libs/utils/logger.js'
-import { EmbedBuilder, type TextChannel } from 'discord.js'
+import { EmbedBuilder } from 'discord.js'
 
 const DEBUG_WEBHOOK_ID = process.env.DEBUG_WEBHOOK_ID!
 const DEBUG_WEBHOOK_TOKEN = process.env.DEBUG_WEBHOOK_TOKEN!
@@ -68,27 +67,16 @@ export function registerMusicEvents(client: PaperClient): void {
             await music.setLoop(guildId, db.repeatMode)
             if (!current()) return
 
-            const channel = client.channels.cache.get(player.textChannelId) as
-                TextChannel | undefined
-            if (!channel?.isTextBased() || !('send' in channel)) return
-            const id = session.controllerMessageId
-            const message = id ? await channel.messages.fetch(id).catch(() => null) : null
-            if (!current() || session.controllerMessageId !== id) return
             const latest = await music.getPlayer(guildId)
             if (!current() || !latest?.currentTrack || latest.playbackId !== player.playbackId)
                 return
-            const status = MusicRenderer.buildPlayerStatus(latest, client, latest.currentTrack)
-            const edited = message && (await message.edit(status).catch(() => null))
-            if (!current() || session.controllerMessageId !== id) return
-            if (!edited) {
-                const sent = await channel.send(status)
-                if (!current() || session.controllerMessageId !== id) {
-                    await sent.delete().catch(() => {})
-                    return
+            try {
+                await MusicController.renderStatus(latest, client)
+            } finally {
+                if (current() && session.controllerMessageId) {
+                    MusicController.startProgressUpdater(latest, client)
                 }
-                session.controllerMessageId = sent.id
             }
-            MusicController.startProgressUpdater(latest, client)
         })
     })
 

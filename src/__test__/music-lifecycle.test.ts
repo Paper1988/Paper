@@ -105,7 +105,20 @@ function fixture() {
         manager.emit('queueEnd', player, track, {} as never)
     }
     const drain = (guildId = 'g') => sessions.serialize(guildId, async () => {})
-    return { client, sessions, music, manager, create, start, end, track, message, channel, effects, drain }
+    return {
+        client,
+        sessions,
+        music,
+        manager,
+        create,
+        start,
+        end,
+        track,
+        message,
+        channel,
+        effects,
+        drain
+    }
 }
 
 describe('Music lifecycle ordering', () => {
@@ -124,6 +137,95 @@ describe('Music lifecycle ordering', () => {
         MusicRepository.fetchGuildSettings = settings
         f.sessions.cleanupAll()
         mock.timers.reset()
+    })
+
+    it('fetches an evicted controller, then uses the cached message without extra sends', async () => {
+        f.start(f.create())
+        await f.drain()
+        f.channel.messages.cache.clear()
+        const fetch = mock.method(f.channel.messages, 'fetch', async () => {
+            f.channel.messages.cache.set(f.message.id, f.message)
+            return f.message
+        })
+        await MusicController.updatePlayerStatus({ guildId: 'g' }, f.client)
+        mock.timers.tick(10000)
+        await f.drain()
+        assert.equal(fetch.mock.callCount(), 1)
+        assert.deepEqual(f.effects.slice(-3), ['send', 'edit', 'edit'])
+        assert.equal(f.sessions.getControllerMessageId('g'), 'controller')
+    })
+
+    for (const phase of ['fetch', 'edit']) {
+        it('replaces a confirmed deletion exactly once during ' + phase, async () => {
+            f.start(f.create())
+            await f.drain()
+            const deleted = async () => {
+                throw Object.assign(new Error('Unknown Message'), { code: 10008 })
+            }
+            if (phase === 'fetch') {
+                f.channel.messages.cache.clear()
+                f.channel.messages.fetch = deleted
+            } else f.message.edit = deleted
+            const replacement = { ...f.message, id: 'new', edit: async () => f.message }
+            f.channel.messages.cache.set('new', replacement)
+            const send = mock.method(f.channel, 'send', async () => replacement)
+            await Promise.all(
+                [1, 2].map(() => MusicController.updatePlayerStatus({ guildId: 'g' }, f.client))
+            )
+            assert.equal(send.mock.callCount(), 1)
+            assert.equal(f.sessions.getControllerMessageId('g'), 'new')
+        })
+    }
+
+    it('retains the ID on temporary or permission errors and backs off automatic fetches', async () => {
+        const player = f.create()
+        f.start(player)
+        await f.drain()
+        f.channel.messages.cache.clear()
+        const log = mock.method(console, 'error', () => {})
+        const fetch = mock.method(f.channel.messages, 'fetch', async () => {
+            throw new Error('network')
+        })
+        try {
+            f.start(player)
+            await f.drain()
+            mock.timers.tick(30000)
+            await f.drain()
+            assert.equal(fetch.mock.callCount(), 1)
+            fetch.mock.restore()
+            f.message.edit = async () => {
+                throw { code: 50013 }
+            }
+            await MusicController.updatePlayerStatus({ guildId: 'g' }, f.client)
+            assert.equal(f.sessions.getControllerMessageId('g'), 'controller')
+            assert.equal(f.effects.filter((e) => e === 'send').length, 1)
+            assert.equal(log.mock.callCount(), 2)
+        } finally {
+            log.mock.restore()
+        }
+    })
+
+    it('drops a delayed recovery when an identical track starts again', async () => {
+        const player = f.create()
+        f.start(player)
+        await f.drain()
+        f.channel.messages.cache.clear()
+        const entered = gate()
+        const fetch = gate()
+        f.channel.messages.fetch = async () => {
+            entered.release()
+            await fetch.waiting
+            return f.message
+        }
+        const pending = MusicController.updatePlayerStatus({ guildId: 'g' }, f.client)
+        await entered.waiting
+        f.start(player)
+        fetch.release()
+        await pending
+        await f.drain()
+        assert.equal(f.effects.filter((e) => e === 'edit').length, 1)
+        assert.equal(f.sessions.getControllerMessageId('g'), 'controller')
+        assert.ok(f.sessions.peek('g')?.progressUpdater)
     })
 
     it('stops before editing Discord and protects a player recreated during the edit', async () => {

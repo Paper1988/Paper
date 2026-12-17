@@ -9,6 +9,7 @@ import {
     EmbedBuilder,
     TextChannel,
     MessageFlags,
+    RESTJSONErrorCodes,
     type VoiceBasedChannel
 } from 'discord.js'
 import type { MusicPlayerSnapshot, MusicTrack } from './types.js'
@@ -45,7 +46,12 @@ export class MusicController {
 
         let updating = false
         const interval = setInterval(() => {
-            if (updating || session.progressUpdater !== interval) return
+            if (
+                updating ||
+                session.progressUpdater !== interval ||
+                Date.now() < (session.nextControllerRefresh ?? 0)
+            )
+                return
             updating = true
             void sessions
                 .serialize(guildId, async () => {
@@ -106,40 +112,81 @@ export class MusicController {
         })
     }
 
+    // A cache miss is not proof of deletion. Only Discord's Unknown Message
+    // response (including an edit racing deletion) permits a replacement.
+    private static async editExisting(
+        channel: TextChannel,
+        id: string,
+        current: () => boolean,
+        status: ReturnType<typeof MusicRenderer.buildPlayerStatus>
+    ) {
+        try {
+            const message = channel.messages.cache.get(id) ?? (await channel.messages.fetch(id))
+            if (!current()) return 'stale'
+            await message.edit(status)
+            return 'edited'
+        } catch (error) {
+            if (
+                error &&
+                typeof error === 'object' &&
+                'code' in error &&
+                error.code === RESTJSONErrorCodes.UnknownMessage
+            )
+                return 'deleted'
+            throw error
+        }
+    }
+
+    // Called inside the guild lifecycle queue. Never wait on another serialized job here.
     static async renderStatus(
         player: MusicPlayerSnapshot,
         client: PaperClient,
         completed = false,
         track: MusicTrack | null = player.currentTrack
     ): Promise<void> {
-        if (!player.textChannelId || !client.musicManager?.isCurrent(player)) return
-
-        const session = client.musicSessions.peek(player.guildId)
-        const musicControllerMsgId = session?.controllerMessageId
-        if (!musicControllerMsgId) return
-
-        const channel = client.channels.cache.get(player.textChannelId) as TextChannel | undefined
-        const msg = channel?.messages.cache.get(musicControllerMsgId)
-
-        if (!msg) {
-            client.musicSessions.setControllerMessageId(player.guildId, undefined)
+        const { guildId, textChannelId } = player
+        const session = client.musicSessions.peek(guildId)
+        const music = client.musicManager
+        if (!session || !music || !track || !textChannelId) return
+        const id = session.controllerMessageId
+        const current = () =>
+            client.musicSessions.peek(guildId) === session &&
+            session.controllerMessageId === id &&
+            music.isCurrent(player)
+        if (!current()) return
+        const channel = client.channels.cache.get(textChannelId) as TextChannel | undefined
+        if (!channel?.isTextBased() || !('send' in channel)) return
+        const status = MusicRenderer.buildPlayerStatus(player, client, track, completed)
+        if (id) {
+            try {
+                const result = await MusicController.editExisting(channel, id, current, status)
+                if (!current()) return
+                session.nextControllerRefresh = undefined
+                if (completed) {
+                    MusicController.clearPlayer(player, client)
+                    return
+                }
+                if (result !== 'deleted') return
+            } catch (error) {
+                // Suppress background ticks during an outage. Explicit interactions can recover now.
+                if (current()) session.nextControllerRefresh = Date.now() + 60_000
+                throw error
+            }
+        }
+        if (completed) return
+        // A failed send may have reached Discord. Don't repeat it on every progress tick.
+        const sent = await channel.send(status).catch((error) => {
+            if (current()) {
+                session.controllerMessageId = undefined
+                client.musicSessions.clearProgressUpdater(guildId)
+            }
+            throw error
+        })
+        if (!current()) {
+            await sent.delete().catch(() => {})
             return
         }
-
-        if (!track) {
-            MusicController.clearPlayer(player, client)
-            return
-        }
-
-        await msg.edit(MusicRenderer.buildPlayerStatus(player, client, track, completed))
-        if (
-            completed &&
-            client.musicSessions.peek(player.guildId) === session &&
-            client.musicManager.isCurrent(player) &&
-            client.musicSessions.getControllerMessageId(player.guildId) === musicControllerMsgId
-        ) {
-            MusicController.clearPlayer(player, client)
-        }
+        session.controllerMessageId = sent.id
     }
 
     // Destroy immediately after authorization. A failed or slow Discord edit must
@@ -153,11 +200,14 @@ export class MusicController {
         await client.musicManager!.destroyPlayer(guildId)
         if (!id || !currentTrack) return
         await sessions.serialize(guildId, async () => {
-            if (sessions.peek(guildId)?.controllerMessageId === id) return
+            const current = () => !sessions.peek(guildId)
+            if (!current()) return
             const channel = client.channels.cache.get(textChannelId) as TextChannel | undefined
-            const message = channel?.messages.cache.get(id)
-            if (message)
-                await message.edit(
+            if (channel)
+                await MusicController.editExisting(
+                    channel,
+                    id,
+                    current,
                     MusicRenderer.buildPlayerStatus(player, client, currentTrack, true)
                 )
         })

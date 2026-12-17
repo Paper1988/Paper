@@ -3,6 +3,7 @@ export interface MusicSession {
     playerId?: symbol
     playbackId?: symbol
     controllerMessageId?: string
+    nextControllerRefresh?: number
     lyricsMessageId?: string
     progressUpdater?: NodeJS.Timeout
     queueEndTimeout?: NodeJS.Timeout
