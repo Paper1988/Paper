@@ -46,9 +46,19 @@ export default {
 
             case 'stop':
                 await MusicController.updatePlayerStatus(player, client, true)
+                if (!music.isCurrent(player)) {
+                    return interaction.reply({
+                        content: `${emojis.warning} | 播放狀態已變更，請重新操作。`,
+                        flags: MessageFlags.Ephemeral
+                    })
+                }
                 await music.stop(player.guildId)
-                await music.clearQueue(player.guildId)
-                MusicController.clearPlayer(player, client)
+                if (client.musicSessions.peek(player.guildId)?.playbackId !== player.playbackId) {
+                    return interaction.reply({
+                        content: `${emojis.warning} | 播放狀態已變更，請重新操作。`,
+                        flags: MessageFlags.Ephemeral
+                    })
+                }
                 await music.disconnect(player.guildId)
 
                 return interaction.reply({

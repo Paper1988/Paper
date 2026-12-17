@@ -1,13 +1,13 @@
 import { deleteMessageAfter } from '@/libs/utils/messageUtils.js'
-import { PaperClient } from '@/Structures/classes/PaperClient.js'
+import type { PaperClient } from '@/Structures/classes/PaperClient.js'
 import { MusicController } from '@/Systems/Music/MusicController.js'
 import { MusicRenderer } from '@/Systems/Music/MusicRenderer.js'
 import { MusicRepository } from '@/Systems/Music/MusicRepository.js'
-import { MusicStateManager } from '@/Systems/Music/MusicStateManager.js'
+import type { MusicPlayerSnapshot, MusicTrack } from './Music/types.js'
 import { MusicUtils } from '@/Systems/Music/MusicUtils.js'
 import emojis from '@/libs/emoji/emoji.js'
 import { Logger } from '@/libs/utils/logger.js'
-import { EmbedBuilder, Message, TextChannel } from 'discord.js'
+import { EmbedBuilder, type TextChannel } from 'discord.js'
 
 const DEBUG_WEBHOOK_ID = process.env.DEBUG_WEBHOOK_ID!
 const DEBUG_WEBHOOK_TOKEN = process.env.DEBUG_WEBHOOK_TOKEN!
@@ -49,121 +49,94 @@ export function registerMusicEvents(client: PaperClient): void {
     })
 
     /** ----- Player Events ----- */
-    music.on('trackStart', async ({ player, track }) => {
-        try {
-            client.musicSessions.clearQueueEndTimeout(player.guildId)
-            const db = await MusicRepository.fetchGuildSettings(player.guildId)
-            await music.setVolume(player.guildId, db.volume)
-            await music.setLoop(player.guildId, db.repeatMode)
-            const latest = await music.getPlayer(player.guildId)
-            if (!latest || latest.currentTrack?.encoded !== track.encoded) return
-            player = latest
-            const textChannel = client.channels.cache.get(player.textChannelId) as
+    const sessions = client.musicSessions
+    music.on('playerCreate', ({ guildId, playerId }) => {
+        sessions.begin(guildId, playerId)
+    })
+
+    music.on('trackStart', ({ player, guildId }) => {
+        if (!music.isCurrent(player)) return
+        const session = sessions.begin(guildId, player.playerId, player.playbackId)
+        const current = () => sessions.peek(guildId) === session && music.isCurrent(player)
+
+        void sessions.serialize(guildId, async () => {
+            if (!current()) return
+            const db = await MusicRepository.fetchGuildSettings(guildId)
+            if (!current()) return
+            await music.setVolume(guildId, db.volume)
+            if (!current()) return
+            await music.setLoop(guildId, db.repeatMode)
+            if (!current()) return
+
+            const channel = client.channels.cache.get(player.textChannelId) as
                 TextChannel | undefined
-            const status = MusicRenderer.buildPlayerStatus(player, client, track)
-            if (textChannel && textChannel.isTextBased() && 'send' in textChannel) {
-                const controllerMessageId = MusicStateManager.getControllerMessageId(client, player)
-                let controllerMessage: Message | undefined
-
-                if (controllerMessageId) {
-                    try {
-                        controllerMessage = await textChannel.messages.fetch(controllerMessageId)
-                        await controllerMessage.edit(status)
-                    } catch {
-                        MusicStateManager.resetControllerMessageId(client, player)
-                    }
+            if (!channel?.isTextBased() || !('send' in channel)) return
+            const id = session.controllerMessageId
+            const message = id ? await channel.messages.fetch(id).catch(() => null) : null
+            if (!current() || session.controllerMessageId !== id) return
+            const latest = await music.getPlayer(guildId)
+            if (!current() || !latest?.currentTrack || latest.playbackId !== player.playbackId)
+                return
+            const status = MusicRenderer.buildPlayerStatus(latest, client, latest.currentTrack)
+            const edited = message && (await message.edit(status).catch(() => null))
+            if (!current() || session.controllerMessageId !== id) return
+            if (!edited) {
+                const sent = await channel.send(status)
+                if (!current() || session.controllerMessageId !== id) {
+                    await sent.delete().catch(() => {})
+                    return
                 }
-
-                if (!controllerMessage) {
-                    await textChannel
-                        .send(status)
-                        .then((msg: Message) =>
-                            MusicStateManager.setControllerMessageId(client, player, msg.id)
-                        )
-                }
-
-                MusicController.startProgressUpdater(player, client)
+                session.controllerMessageId = sent.id
             }
-        } catch (error: any) {
-            MusicUtils.handleMusicError(error, client, player, '播放歌曲時發生錯誤')
-            MusicController.stopProgressUpdater(player, client)
-            Logger.error('發送 trackStart 訊息失敗:', error.stack)
-        }
+            MusicController.startProgressUpdater(latest, client)
+        })
     })
 
-    music.on('trackEnd', async ({ player, track, reason }) => {
-        switch (reason) {
-            case 'finished':
-            case 'cleanup':
-                try {
-                    let shouldClearPlayer = false
-                    if (player.loop === 'off') {
-                        if (!player.queue[0] && !player.autoPlay) {
-                            // 無循環且沒有下一首歌：顯示完成狀態
-                            await MusicController.renderStatus(player, client, true, track)
-                            shouldClearPlayer = true
-                        }
-                        // else：有下一首或有自動播放，由 trackStart 建立新的播放器狀態
-                    } else if (player.loop === 'track') {
-                        // 單曲循環：保持播放器狀態
-                        await MusicController.renderStatus(player, client, false)
-                    } else if (player.loop === 'queue') {
-                        // 佇列循環模式
-                        await MusicController.renderStatus(player, client, false)
-                    }
-                    MusicController.stopProgressUpdater(player, client)
-                    if (shouldClearPlayer) MusicController.clearPlayer(player, client)
-                } catch (error) {
-                    MusicUtils.handleMusicError(error, client, player, '發生未知錯誤')
+    // Lavalink may already have advanced to another track (including a repeat)
+    // when trackEnd arrives. Only an idle player can complete the controller.
+    const finish = (player: MusicPlayerSnapshot, track?: MusicTrack) => {
+        const { guildId } = player
+        const session = sessions.peek(guildId)
+        if (
+            !session ||
+            session.playerId !== player.playerId ||
+            (session.playbackId && session.playbackId !== player.playbackId)
+        )
+            return
+        void sessions.serialize(guildId, async () => {
+            if (sessions.peek(guildId) !== session || session.queueEndTimeout) return
+            const latest = await music.getPlayer(guildId)
+            if (
+                !latest ||
+                latest.currentTrack ||
+                latest.playbackId !== player.playbackId ||
+                sessions.peek(guildId) !== session ||
+                !music.isCurrent(latest)
+            )
+                return
+            sessions.clearProgressUpdater(guildId)
+            try {
+                if (track) await MusicController.renderStatus(latest, client, true, track)
+            } finally {
+                if (sessions.peek(guildId) === session && music.isCurrent(latest)) {
+                    MusicController.clearPlayer(latest, client)
+                    MusicController.scheduleAutoLeave(latest, client)
                 }
-                break
+            }
+        })
+    }
 
-            case 'stopped':
-                try {
-                    MusicController.stopProgressUpdater(player, client)
-                    if (player.queue.length === 0 && !player.autoPlay) {
-                        await MusicController.renderStatus(player, client, true, track)
-                        MusicController.clearPlayer(player, client)
-                        MusicController.scheduleAutoLeave(player, client)
-                    } else {
-                        await MusicController.renderStatus(player, client, false)
-                    }
-                } catch (error) {
-                    MusicUtils.handleMusicError(error, client, player, '發生未知錯誤')
-                }
-                break
-
-            case 'loadFailed':
-                try {
-                    MusicController.clearPlayer(player, client)
-
-                    MusicController.stopProgressUpdater(player, client)
-                } catch (error) {
-                    MusicUtils.handleMusicError(error, client, player, '發生未知錯誤')
-                }
-                break
-        }
+    music.on('trackEnd', ({ player, track, reason }) => {
+        if (reason !== 'replaced' && !player.currentTrack) finish(player, track)
+    })
+    music.on('queueEnd', ({ player, track }) => {
+        if (!player.currentTrack) finish(player, track)
     })
 
-    music.on('queueAdd', async ({ player, tracks }) => {
-        const oldMessage = client.musicSessions.getControllerMessageId(
-            player.guildId
-        ) as Message['id']
-
+    music.on('queueAdd', ({ player, tracks }) => {
         try {
             const track = tracks[0]
             if (!track) return
-            if (oldMessage) {
-                const channel = client.channels.cache.get(player.textChannelId)
-                if (channel && channel.isTextBased()) {
-                    await channel.messages.fetch(oldMessage).then(async (msg) => {
-                        if (msg && !player.playing && !player.paused) {
-                            await MusicController.renderStatus(player, client, false)
-                        }
-                    })
-                }
-            }
-
             let msg: string
             if (Array.isArray(tracks) && tracks.length > 1) {
                 msg = `${emojis.plus} | 已加入 (\`${tracks.length}\`首歌) 到清單中`
@@ -176,66 +149,48 @@ export function registerMusicEvents(client: PaperClient): void {
         }
     })
 
-    music.on('queueEnd', async ({ player, track }) => {
-        try {
-            MusicController.stopProgressUpdater(player, client)
-            if (track) await MusicController.renderStatus(player, client, true, track)
-            MusicController.clearPlayer(player, client)
-
-            MusicController.scheduleAutoLeave(player, client)
-        } catch (error) {
-            MusicUtils.handleMusicError(error, client, player, '處理 queueEnd 事件時發生錯誤')
-        }
-    })
-
     music.on('trackError', async ({ player, track, error, providerHandlesRecovery }) => {
         try {
             Logger.error('Track 播放發生異常:', error.stack)
             MusicUtils.handleMusicError(error, client, player, '播放歌曲時發生錯誤')
             const msg = `${emojis.outage} | 播放 [${track?.title ?? '未知歌曲'}] 時發生錯誤，已自動跳過`
             await MusicUtils.sendQueueMessage(player, client, msg, 'Red')
-            if (!providerHandlesRecovery) await music.skip(player.guildId)
+            if (!providerHandlesRecovery && music.isCurrent(player))
+                await music.skip(player.guildId)
         } catch (err) {
             Logger.error('處理 trackException 事件時發生錯誤:', err)
         }
     })
 
-    music.on('playerDestroy', ({ guildId }) => {
-        try {
-            Logger.info(`播放器被銷毀: ${guildId}`)
-            client.musicSessions.cleanup(guildId)
-        } catch (error) {
-            Logger.error('處理 playerDestroy 事件時發生錯誤:', error)
-        }
+    // Destruction may be emitted during destroyPlayer or after a new player exists.
+    // Invalidate immediately without awaiting another job on this guild's queue.
+    const teardown = ({ guildId, playerId }: { guildId: string; playerId: symbol }) => {
+        if (sessions.peek(guildId)?.playerId === playerId) sessions.cleanup(guildId)
+    }
+    music.on('playerDestroy', teardown)
+    music.on('autoLeave', (event) => {
+        if (sessions.peek(event.guildId)?.playbackId === event.playbackId) teardown(event)
     })
 
-    music.on('playerPlay', async ({ guildId }) => {
-        try {
+    music.on('playerPlay', ({ guildId }) => {
+        const session = sessions.peek(guildId)
+        if (!session) return
+        void sessions.serialize(guildId, async () => {
+            const player = await music.getPlayer(guildId)
+            if (!player?.currentTrack || sessions.peek(guildId) !== session) return
             const db = await MusicRepository.fetchGuildSettings(guildId)
+            if (sessions.peek(guildId) !== session || !music.isCurrent(player)) return
             await music.setVolume(guildId, db.volume)
+            if (sessions.peek(guildId) !== session || !music.isCurrent(player)) return
             await music.setLoop(guildId, db.repeatMode)
-        } catch (error) {
-            Logger.error('Failed to apply music settings', error)
-        }
+        })
     })
 
-    music.on('playerPause', async ({ guildId }) => {
-        await MusicController.updatePlayerStatus({ guildId }, client, false).catch(console.error)
+    music.on('playerPause', ({ guildId }) => {
+        void MusicController.updatePlayerStatus({ guildId }, client).catch(console.error)
     })
-
-    music.on('playerResume', async ({ guildId }) => {
-        await MusicController.updatePlayerStatus({ guildId }, client, false).catch(console.error)
-    })
-
-    /** ----- Auto Leave Event ----- */
-    music.on('autoLeave', ({ guildId }) => {
-        try {
-            Logger.info(`[AutoLeave] Player in guild ${guildId} has auto-left.`)
-
-            client.musicSessions.cleanup(guildId)
-        } catch (error) {
-            Logger.error('處理 autoLeaved 事件時發生錯誤:', error)
-        }
+    music.on('playerResume', ({ guildId }) => {
+        void MusicController.updatePlayerStatus({ guildId }, client).catch(console.error)
     })
 
     music.on('debug', async ({ message }) => {

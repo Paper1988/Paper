@@ -22,6 +22,7 @@ export interface MusicAdapter {
 
     search(query: MusicSearchQuery): Promise<MusicSearchResult>
 
+    isCurrent(player: MusicPlayerSnapshot): boolean
     getPlayer(guildId: string): Promise<MusicPlayerSnapshot | null>
     createPlayer(options: MusicPlayerOptions): Promise<void>
     destroyPlayer(guildId: string, reason?: string): Promise<void>
@@ -30,6 +31,7 @@ export interface MusicAdapter {
     play(guildId: string): Promise<void>
     pause(guildId: string): Promise<void>
     resume(guildId: string): Promise<void>
+    /** Stop playback and clear the queue in the same provider operation. */
     stop(guildId: string): Promise<void>
     skip(guildId: string, position?: number): Promise<void>
     clearQueue(guildId: string): Promise<void>
@@ -71,13 +73,14 @@ export interface MusicAdapterEvents {
         providerHandlesRecovery?: boolean
     }
     queueEnd: { player: MusicPlayerSnapshot; guildId: string; track?: MusicTrack }
-    playerDestroy: { guildId: string; reason?: string }
+    playerCreate: { guildId: string; playerId: symbol }
+    playerDestroy: { guildId: string; playerId: symbol; reason?: string }
     queueAdd: { player: MusicPlayerSnapshot; tracks: MusicTrack[] }
     playerPlay: { guildId: string }
     playerPause: { guildId: string }
     playerResume: { guildId: string }
     debug: { message: string }
-    autoLeave: { guildId: string }
+    autoLeave: { guildId: string; playerId: symbol; playbackId: symbol }
     nodeReady: { identifier: string; stats: unknown }
     nodeReconnect: { identifier: string; attempt: number; delay: number }
     nodeDestroy: { identifier: string }

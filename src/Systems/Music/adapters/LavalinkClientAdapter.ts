@@ -29,6 +29,9 @@ export class LavalinkClientAdapter implements MusicAdapter {
     private readonly events = new EventEmitter()
     private readonly manager: LavalinkManager
     private readonly originals = new WeakMap<MusicTrack, Track>()
+    private readonly identities = new WeakMap<Player, { playerId: symbol; playbackId: symbol }>()
+    // A delayed provider event may arrive after another entry with identical audio started.
+    private readonly startedTracks = new WeakMap<Track, { playerId: symbol; playbackId: symbol }>()
     private initializing?: Promise<void>
     private readonly rawListener: (packet: Parameters<LavalinkManager['sendRawData']>[0]) => void
 
@@ -155,8 +158,32 @@ export class LavalinkClientAdapter implements MusicAdapter {
         return result
     }
 
+    private identity(player: Player) {
+        let identity = this.identities.get(player)
+        if (!identity) {
+            identity = { playerId: Symbol(), playbackId: Symbol() }
+            this.identities.set(player, identity)
+        }
+        return identity
+    }
+
+    isCurrent(snapshot: MusicPlayerSnapshot): boolean {
+        const player = this.manager.getPlayer(snapshot.guildId)
+        if (!player || this.identity(player).playbackId !== snapshot.playbackId) return false
+        if (snapshot.currentTrack) {
+            return player.queue.current === this.originals.get(snapshot.currentTrack)
+        }
+        return (
+            !player.queue.current &&
+            !player.playing &&
+            !player.paused &&
+            !player.queue.tracks.length
+        )
+    }
+
     private snapshot(player: Player): MusicPlayerSnapshot {
         return {
+            ...this.identity(player),
             guildId: player.guildId,
             voiceChannelId: player.voiceChannelId ?? '',
             textChannelId: player.textChannelId ?? '',
@@ -391,6 +418,7 @@ export class LavalinkClientAdapter implements MusicAdapter {
 
     private async autoplay(player: Player, last: Track): Promise<void> {
         if (!last || !player.getData<boolean>('paper:autoPlay')) return
+        const { playbackId } = this.identity(player)
         const info = last.info
         const query =
             info.sourceName === 'youtube'
@@ -420,6 +448,7 @@ export class LavalinkClientAdapter implements MusicAdapter {
             }
             if (
                 this.manager.getPlayer(player.guildId) !== player ||
+                this.identity(player).playbackId !== playbackId ||
                 player.queue.current ||
                 player.queue.tracks.length ||
                 !player.getData<boolean>('paper:autoPlay')
@@ -487,9 +516,33 @@ export class LavalinkClientAdapter implements MusicAdapter {
         this.events.emit(event, payload)
     }
 
+    private isEarlierTrack(player: Player, track: Track | null | undefined): boolean {
+        const started = track && this.startedTracks.get(track)
+        const current = this.identity(player)
+        return started?.playerId === current.playerId && started.playbackId !== current.playbackId
+    }
+
     private bindEvents(): void {
         const manager = this.manager
+        manager.on('playerCreate', (player) => {
+            if (manager.getPlayer(player.guildId) !== player) return
+            this.emit('playerCreate', {
+                guildId: player.guildId,
+                playerId: this.identity(player).playerId
+            })
+        })
         manager.on('trackStart', (player, track, payload) => {
+            if (
+                !track ||
+                player.queue.current !== track ||
+                manager.getPlayer(player.guildId) !== player
+            )
+                return
+            if (payload?.track?.encoded && payload.track.encoded !== track.encoded) return
+            // Loops can reuse the exact same provider track object.
+            const identity = this.identity(player)
+            identity.playbackId = Symbol()
+            this.startedTracks.set(track, { ...identity })
             // NodeLink can report a mirror only when playback actually starts.
             const info = payload?.track?.pluginInfo
             if (track && info && 'mirroredTrack' in info) {
@@ -505,6 +558,7 @@ export class LavalinkClientAdapter implements MusicAdapter {
             }
         })
         manager.on('trackEnd', (player, track, payload) => {
+            if (this.isEarlierTrack(player, track)) return
             const normalized = this.normalize(track)
             if (
                 normalized &&
@@ -519,8 +573,10 @@ export class LavalinkClientAdapter implements MusicAdapter {
             }
         })
         manager.on('queueEnd', (player, track) => {
+            const ended = track && manager.utils.isTrack(track) ? track : null
+            if (this.isEarlierTrack(player, ended)) return
             const snapshot = this.snapshot(player)
-            const normalized = this.normalize(track && manager.utils.isTrack(track) ? track : null)
+            const normalized = this.normalize(ended)
             this.emit('queueEnd', {
                 guildId: player.guildId,
                 player: snapshot,
@@ -549,6 +605,7 @@ export class LavalinkClientAdapter implements MusicAdapter {
         )
         manager.on('playerDestroy', (player, reason) =>
             this.emit('playerDestroy', {
+                playerId: this.identity(player).playerId,
                 guildId: player.guildId,
                 reason: reason ? String(reason) : undefined
             })

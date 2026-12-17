@@ -1,0 +1,324 @@
+import assert from 'node:assert/strict'
+import { mock } from 'node:test'
+import { Client } from 'discord.js'
+import type { LavalinkManager, Player, Track } from 'lavalink-client'
+import type { PaperClient } from '../Structures/classes/PaperClient.js'
+import { registerMusicEvents } from '../Systems/MusicEvents.js'
+import { MusicManager } from '../Systems/Music/MusicManager.js'
+import { MusicRepository } from '../Systems/Music/MusicRepository.js'
+import { MusicSessionManager } from '../Systems/Music/MusicSessionManager.js'
+import { LavalinkClientAdapter } from '../Systems/Music/adapters/LavalinkClientAdapter.js'
+
+function gate() {
+    let release!: () => void
+    const waiting = new Promise<void>((resolve) => {
+        release = resolve
+    })
+    return { release, waiting }
+}
+
+function fixture() {
+    const client = new Client({ intents: [] }) as PaperClient
+    const adapter = new LavalinkClientAdapter(client, {
+        host: 'localhost',
+        port: 2333,
+        password: 'test',
+        secure: false
+    })
+    const manager = (adapter as unknown as { manager: LavalinkManager }).manager
+    const sessions = new MusicSessionManager()
+    const music = new MusicManager(adapter, sessions)
+    Object.assign(client, { musicManager: music, musicSessions: sessions })
+    registerMusicEvents(client)
+
+    const effects: string[] = []
+    const message = {
+        id: 'controller',
+        edit: async () => {
+            effects.push('edit')
+            return message
+        },
+        delete: async () => {
+            effects.push('delete')
+        }
+    }
+    const channel = {
+        isTextBased: () => true,
+        messages: { cache: new Map([[message.id, message]]), fetch: async () => message },
+        send: async () => {
+            effects.push('send')
+            return message
+        }
+    }
+    client.channels.cache.set('text', channel as never)
+    const track = {
+        encoded: 'same',
+        requester: { id: 'user' },
+        pluginInfo: {},
+        info: {
+            identifier: 'id',
+            title: 'Song',
+            author: 'Artist',
+            duration: 120000,
+            uri: 'https://example.com/song',
+            sourceName: 'youtube',
+            isStream: false
+        }
+    } as unknown as Track
+    function create(guildId = 'g') {
+        const player = {
+            guildId,
+            textChannelId: 'text',
+            voiceChannelId: 'voice',
+            volume: 50,
+            repeatMode: 'off',
+            position: 0,
+            playing: false,
+            paused: false,
+            queue: { current: null, tracks: [], previous: [] },
+            getData: () => false,
+            setVolume: async () => {
+                effects.push('volume:' + guildId)
+            },
+            setRepeatMode: async () => {
+                effects.push('loop:' + guildId)
+            },
+            destroy: async () => {
+                effects.push('destroy')
+                manager.players.delete(guildId)
+                manager.emit('playerDestroy', player, 'test')
+            }
+        } as unknown as Player
+        manager.players.set(guildId, player)
+        manager.emit('playerCreate', player)
+        return player
+    }
+    function start(player: Player, song = track) {
+        player.queue.current = song
+        player.playing = true
+        manager.emit('trackStart', player, song, { track: song } as never)
+    }
+    function end(player: Player) {
+        player.queue.current = null
+        player.playing = false
+        manager.emit('queueEnd', player, track, {} as never)
+    }
+    const drain = (guildId = 'g') => sessions.serialize(guildId, async () => {})
+    return { sessions, music, manager, create, start, end, track, message, channel, effects, drain }
+}
+
+describe('Music lifecycle ordering', () => {
+    let f: ReturnType<typeof fixture>
+    const settings = MusicRepository.fetchGuildSettings
+    beforeEach(() => {
+        mock.timers.enable({ apis: ['setTimeout', 'setInterval'] })
+        MusicRepository.fetchGuildSettings = async () => ({
+            volume: 50,
+            repeatMode: 'off',
+            autoplay: false
+        })
+        f = fixture()
+    })
+    afterEach(() => {
+        MusicRepository.fetchGuildSettings = settings
+        f.sessions.cleanupAll()
+        mock.timers.reset()
+    })
+
+    it('invalidates a blocked start even when a loop reuses the track object, independently per guild', async () => {
+        const player = f.create()
+        const entered = gate()
+        const db = gate()
+        const fetch = MusicRepository.fetchGuildSettings
+        MusicRepository.fetchGuildSettings = async (guild) => {
+            if (guild === 'g') {
+                entered.release()
+                await db.waiting
+            }
+            return fetch(guild)
+        }
+        f.start(player)
+        await entered.waiting
+        const first = f.sessions.peek('g')!
+        player.repeatMode = 'track'
+        f.start(player)
+        assert.notEqual(first.playbackId, f.sessions.peek('g')?.playbackId)
+        f.start(f.create('other'))
+        await f.drain('other')
+        assert.deepEqual(f.effects, ['volume:other', 'loop:other', 'send'])
+        db.release()
+        await f.drain()
+        assert.equal(f.effects.filter((item) => item === 'volume:g').length, 1)
+        assert.ok(f.sessions.peek('g')?.progressUpdater)
+    })
+
+    it('discards a delayed send after replacement and ignores late end events', async () => {
+        const player = f.create()
+        const entered = gate()
+        const sent = gate()
+        const send = f.channel.send
+        f.channel.send = async () => {
+            entered.release()
+            await sent.waiting
+            return { ...f.message, id: 'stale' }
+        }
+        f.start(player)
+        await entered.waiting
+        f.channel.send = send
+        f.start(player, { ...f.track, encoded: 'replacement' })
+        sent.release()
+        await f.drain()
+        const timer = f.sessions.peek('g')?.progressUpdater
+        assert.ok(timer)
+        assert.equal(f.effects.filter((e) => e === 'delete').length, 1)
+        f.manager.emit('trackEnd', player, f.track, { reason: 'replaced' } as never)
+        f.manager.emit('queueEnd', player, f.track, {} as never)
+        await f.drain()
+        assert.equal(f.sessions.getControllerMessageId('g'), 'controller')
+        assert.equal(f.sessions.peek('g')?.progressUpdater, timer)
+        assert.equal(f.sessions.peek('g')?.queueEndTimeout, undefined)
+    })
+
+    it('serializes a delayed completion edit before a repeated track and rejects stale cleanup', async () => {
+        const player = f.create()
+        f.start(player)
+        await f.drain()
+        const entered = gate()
+        const edit = gate()
+        const original = f.message.edit
+        f.message.edit = async () => {
+            entered.release()
+            await edit.waiting
+            f.effects.push('completed')
+            return f.message
+        }
+        f.end(player)
+        await entered.waiting
+        f.message.edit = original
+        f.start(player, { ...f.track })
+        edit.release()
+        await f.drain()
+        assert.deepEqual(f.effects.slice(-4), ['completed', 'volume:g', 'loop:g', 'edit'])
+        assert.ok(f.sessions.peek('g')?.progressUpdater)
+        assert.equal(f.sessions.peek('g')?.queueEndTimeout, undefined)
+    })
+
+    it('ignores an older identical queue entry while the actual end is still pending', async () => {
+        const player = f.create()
+        f.start(player)
+        await f.drain()
+        const repeated = { ...f.track }
+        f.start(player, repeated)
+        await f.drain()
+        const timer = f.sessions.peek('g')?.progressUpdater
+        assert.ok(timer)
+        player.queue.current = null
+        player.playing = false
+        f.manager.emit('trackEnd', player, f.track, { reason: 'finished' } as never)
+        f.manager.emit('queueEnd', player, f.track, {} as never)
+        await f.drain()
+        assert.equal(f.sessions.peek('g')?.progressUpdater, timer)
+        assert.equal(f.sessions.getControllerMessageId('g'), 'controller')
+        f.manager.emit('trackEnd', player, repeated, { reason: 'finished' } as never)
+        f.manager.emit('queueEnd', player, repeated, {} as never)
+        await f.drain()
+        assert.equal(f.sessions.peek('g')?.progressUpdater, undefined)
+        assert.ok(f.sessions.peek('g')?.queueEndTimeout)
+        assert.equal(f.effects.filter((e) => e === 'send').length, 2)
+    })
+
+    it('cancels an already running idle check when playback restarts', async () => {
+        const player = f.create()
+        f.start(player)
+        await f.drain()
+        f.end(player)
+        await f.drain()
+        const entered = gate()
+        const read = gate()
+        const get = f.music.getPlayer.bind(f.music)
+        f.music.getPlayer = async (guildId) => {
+            const snapshot = await get(guildId)
+            entered.release()
+            await read.waiting
+            return snapshot
+        }
+        mock.timers.tick(30000)
+        await entered.waiting
+        f.start(player)
+        read.release()
+        await f.drain()
+        assert.ok(!f.effects.includes('destroy'))
+        assert.ok(f.sessions.peek('g')?.progressUpdater)
+    })
+
+    it('does not recreate a destroyed session from an in-flight progress tick', async () => {
+        const player = f.create()
+        f.start(player)
+        await f.drain()
+        const entered = gate()
+        const read = gate()
+        const get = f.music.getPlayer.bind(f.music)
+        f.music.getPlayer = async (guildId) => {
+            const snapshot = await get(guildId)
+            entered.release()
+            await read.waiting
+            return snapshot
+        }
+        mock.timers.tick(10000)
+        await entered.waiting
+        await f.music.destroyPlayer('g')
+        read.release()
+        await f.drain()
+        assert.equal(f.sessions.peek('g'), undefined)
+        assert.ok(!f.effects.includes('edit'))
+    })
+
+    it('recovers from a rejected controller send without poisoning the guild queue', async () => {
+        const player = f.create()
+        const send = f.channel.send
+        const failure = new Error('Discord unavailable')
+        const log = mock.method(console, 'error', () => {})
+        try {
+            f.channel.send = async () => {
+                throw failure
+            }
+            f.start(player)
+            await f.drain()
+            assert.equal(log.mock.calls[0]?.arguments[2], failure)
+            f.channel.send = send
+            f.start(player)
+            await f.drain()
+            assert.ok(f.sessions.peek('g')?.progressUpdater)
+        } finally {
+            log.mock.restore()
+        }
+    })
+
+    it('keeps a recreated player and its idle timer across late destroy events and promise resolution', async () => {
+        const player = f.create()
+        f.start(player)
+        await f.drain()
+        const destroying = gate()
+        player.destroy = (async () => {
+            await destroying.waiting
+        }) as unknown as Player['destroy']
+        const done = f.music.destroyPlayer('g')
+        const next = f.create()
+        f.start(next)
+        await f.drain()
+        f.end(next)
+        await f.drain()
+        const timer = f.sessions.peek('g')?.queueEndTimeout
+        assert.ok(timer)
+        f.manager.emit('playerDestroy', player, 'late')
+        f.manager.emit('queueEnd', player, f.track, {} as never)
+        destroying.release()
+        await done
+        await f.drain()
+        assert.equal(f.sessions.peek('g')?.queueEndTimeout, timer)
+        mock.timers.tick(30000)
+        await f.drain()
+        assert.equal(f.effects.filter((e) => e === 'destroy').length, 1)
+        assert.equal(f.sessions.peek('g'), undefined)
+    })
+})

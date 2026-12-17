@@ -27,10 +27,13 @@ export default {
         }
 
         await MusicController.updatePlayerStatus(player, client, true)
-        MusicController.clearPlayer(player, client)
+        if (!music.isCurrent(player)) {
+            return interaction.editReply({
+                content: `${emojis.warning} | 播放狀態已變更，請重新操作。`
+            })
+        }
 
         await music.stop(player.guildId)
-        await music.clearQueue(player.guildId)
 
         return await interaction
             .editReply({

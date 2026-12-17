@@ -41,6 +41,8 @@ export interface MusicPlayerOptions {
 }
 
 export interface MusicPlayerSnapshot {
+    readonly playerId: symbol
+    readonly playbackId: symbol
     guildId: string
     voiceChannelId: string
     textChannelId: string

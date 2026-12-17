@@ -40,29 +40,34 @@ export class MusicController {
      * 啟動進度條自動更新 interval
      */
     static startProgressUpdater(player: MusicPlayerSnapshot, client: PaperClient): void {
-        // 清除舊的 interval（如果存在）
-        client.musicSessions.clearProgressUpdater(player.guildId)
-        if (!player.currentTrack) return
+        const { guildId } = player
+        const sessions = client.musicSessions
+        const session = sessions.peek(guildId)
+        const music = client.musicManager
+        if (!session || !player.currentTrack || !music?.isCurrent(player)) return
 
         let updating = false
-        const interval = setInterval(async () => {
-            if (updating) return
+        const interval = setInterval(() => {
+            if (updating || session.progressUpdater !== interval) return
             updating = true
-            try {
-                const latest = await client.musicManager?.getPlayer(player.guildId)
-                if (
-                    !latest?.playing ||
-                    latest.paused ||
-                    client.musicSessions.get(player.guildId).progressUpdater !== interval
-                ) {
-                    return
-                }
-                await MusicController.renderStatus(latest, client)
-            } catch (error) {
-                console.error(error)
-            } finally {
-                updating = false
-            }
+            void sessions
+                .serialize(guildId, async () => {
+                    if (session.progressUpdater !== interval) return
+                    const latest = await music.getPlayer(guildId)
+                    if (
+                        sessions.peek(guildId) !== session ||
+                        session.progressUpdater !== interval ||
+                        !latest?.playing ||
+                        latest.paused ||
+                        !music.isCurrent(player) ||
+                        latest.playbackId !== player.playbackId
+                    )
+                        return
+                    await MusicController.renderStatus(latest, client)
+                })
+                .then(() => {
+                    updating = false
+                })
         }, getInterval(player.currentTrack))
         client.musicSessions.setProgressUpdater(player.guildId, interval)
     }
@@ -85,8 +90,23 @@ export class MusicController {
         client: PaperClient,
         completed?: boolean
     ): Promise<void> {
-        const snapshot = await client.musicManager?.getPlayer(player.guildId)
-        if (snapshot) await MusicController.renderStatus(snapshot, client, completed)
+        const { guildId } = player
+        const sessions = client.musicSessions
+        const session = sessions.peek(guildId)
+        const music = client.musicManager
+        if (!session || !music) return
+        await sessions.serialize(guildId, async () => {
+            if (sessions.peek(guildId) !== session) return
+            const snapshot = await music.getPlayer(guildId)
+            if (
+                sessions.peek(guildId) !== session ||
+                !snapshot?.currentTrack ||
+                !music.isCurrent(snapshot) ||
+                ('playbackId' in player && player.playbackId !== snapshot.playbackId)
+            )
+                return
+            await MusicController.renderStatus(snapshot, client, completed)
+        })
     }
 
     static async renderStatus(
@@ -95,9 +115,10 @@ export class MusicController {
         completed = false,
         track: MusicTrack | null = player.currentTrack
     ): Promise<void> {
-        if (!player.textChannelId) return
+        if (!player.textChannelId || !client.musicManager?.isCurrent(player)) return
 
-        const musicControllerMsgId = client.musicSessions.getControllerMessageId(player.guildId)
+        const session = client.musicSessions.peek(player.guildId)
+        const musicControllerMsgId = session?.controllerMessageId
         if (!musicControllerMsgId) return
 
         const channel = client.channels.cache.get(player.textChannelId) as TextChannel | undefined
@@ -113,8 +134,15 @@ export class MusicController {
             return
         }
 
-        if (completed) MusicController.resetPlayer(player, client)
         await msg.edit(MusicRenderer.buildPlayerStatus(player, client, track, completed))
+        if (
+            completed &&
+            client.musicSessions.peek(player.guildId) === session &&
+            client.musicManager.isCurrent(player) &&
+            client.musicSessions.getControllerMessageId(player.guildId) === musicControllerMsgId
+        ) {
+            MusicController.clearPlayer(player, client)
+        }
     }
 
     // ==================== Validation ====================
@@ -214,7 +242,11 @@ export class MusicController {
     }
 
     static scheduleAutoLeave(player: MusicPlayerSnapshot, client: PaperClient): void {
-        const textChannelId = player.textChannelId
+        const { guildId, textChannelId } = player
+        const sessions = client.musicSessions
+        const session = sessions.peek(guildId)
+        const music = client.musicManager
+        if (!session || !music || player.currentTrack || !music.isCurrent(player)) return
 
         MusicUtils.sendQueueMessage(
             player,
@@ -223,29 +255,38 @@ export class MusicController {
             'Red'
         )?.catch(console.error)
 
-        const timeout = setTimeout(async () => {
-            try {
-                const latest = await client.musicManager?.getPlayer(player.guildId)
-                if (latest && !latest.playing && !latest.paused && latest.queue.length === 0) {
-                    await client.musicManager?.destroyPlayer(player.guildId, 'queueEndTimeout')
-                    const channel = client.channels.cache.get(textChannelId)
-                    if (channel && channel.isTextBased() && 'send' in channel) {
-                        await channel
-                            .send({
-                                embeds: [
-                                    new EmbedBuilder()
-                                        .setColor('Red' as `#${string}`)
-                                        .setDescription(
-                                            `${emojis.disconnect} | 已自動離開語音頻道。`
-                                        )
-                                ]
-                            })
-                            .then(deleteMessageAfter)
-                    }
+        const timeout = setTimeout(() => {
+            void sessions.serialize(guildId, async () => {
+                if (session.queueEndTimeout !== timeout) return
+                const latest = await music.getPlayer(guildId)
+                if (sessions.peek(guildId) !== session || session.queueEndTimeout !== timeout)
+                    return
+                sessions.clearQueueEndTimeout(guildId)
+                if (
+                    !latest ||
+                    latest.currentTrack ||
+                    latest.playing ||
+                    latest.paused ||
+                    latest.queue.length ||
+                    latest.playbackId !== player.playbackId ||
+                    !music.isCurrent(latest)
+                )
+                    return
+                await music.destroyPlayer(guildId, 'queueEndTimeout')
+                if (sessions.peek(guildId)) return
+                const channel = client.channels.cache.get(textChannelId)
+                if (channel && channel.isTextBased() && 'send' in channel) {
+                    await channel
+                        .send({
+                            embeds: [
+                                new EmbedBuilder()
+                                    .setColor('Red')
+                                    .setDescription(`${emojis.disconnect} | 已自動離開語音頻道。`)
+                            ]
+                        })
+                        .then(deleteMessageAfter)
                 }
-            } catch (error) {
-                MusicUtils.handleMusicError(error, client, player, '自動離開語音頻道時發生錯誤')
-            }
+            })
         }, 30000)
         client.musicSessions.setQueueEndTimeout(player.guildId, timeout)
     }

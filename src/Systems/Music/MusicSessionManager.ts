@@ -1,5 +1,7 @@
 export interface MusicSession {
     guildId: string
+    playerId?: symbol
+    playbackId?: symbol
     controllerMessageId?: string
     lyricsMessageId?: string
     progressUpdater?: NodeJS.Timeout
@@ -11,6 +13,37 @@ export interface MusicSession {
  */
 export class MusicSessionManager {
     private readonly sessions = new Map<string, MusicSession>()
+
+    private readonly pending = new Map<string, Promise<void>>()
+
+    peek(guildId: string): MusicSession | undefined {
+        return this.sessions.get(guildId)
+    }
+
+    // Invalidate work synchronously, even while a Discord request is still pending.
+    begin(guildId: string, playerId: symbol, playbackId?: symbol): MusicSession {
+        const previous = this.peek(guildId)
+        this.cleanup(guildId)
+        const session = this.get(guildId)
+        session.playerId = playerId
+        session.playbackId = playbackId
+        if (previous?.playerId === playerId) {
+            session.controllerMessageId = previous.controllerMessageId
+            session.lyricsMessageId = previous.lyricsMessageId
+        }
+        return session
+    }
+
+    // Only enqueue at event/timer boundaries. A running job must never await its own tail.
+    serialize(guildId: string, work: () => Promise<void>): Promise<void> {
+        const result = (this.pending.get(guildId) ?? Promise.resolve()).then(work)
+        const tail = result.catch((error) => console.error('Music lifecycle error', guildId, error))
+        this.pending.set(guildId, tail)
+        void tail.then(() => {
+            if (this.pending.get(guildId) === tail) this.pending.delete(guildId)
+        })
+        return tail
+    }
 
     get(guildId: string): MusicSession {
         let session = this.sessions.get(guildId)

@@ -47,6 +47,10 @@ export class MusicManager {
         return this.adapter.search(query)
     }
 
+    isCurrent(player: MusicPlayerSnapshot): boolean {
+        return this.adapter.isCurrent(player)
+    }
+
     getPlayer(guildId: string): Promise<MusicPlayerSnapshot | null> {
         return this.adapter.getPlayer(guildId)
     }
@@ -93,8 +97,9 @@ export class MusicManager {
     }
 
     async destroyPlayer(guildId: string, reason?: string): Promise<void> {
+        const session = this.sessions.peek(guildId)
         await this.adapter.destroyPlayer(guildId, reason)
-        this.sessions.cleanup(guildId)
+        if (session && this.sessions.peek(guildId) === session) this.sessions.cleanup(guildId)
     }
 
     connect(guildId: string, selfDeaf?: boolean): Promise<void> {
