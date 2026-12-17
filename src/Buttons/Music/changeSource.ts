@@ -1,5 +1,5 @@
+import { MusicController } from '@/Systems/Music/MusicController.js'
 import type { PaperClient } from '@/Structures/classes/PaperClient.js'
-import { validateDJRole, validateVoiceChannel } from '@/Systems/Music.js'
 import emojis from '@/libs/emoji/emoji.js'
 import type { ButtonType } from '@/typings/component.js'
 import {
@@ -11,17 +11,20 @@ import {
     TextInputBuilder,
     TextInputStyle
 } from 'discord.js'
-import type { Player } from 'moonlink.js'
 
 export default {
     id: 'changeSource',
     async execute(interaction: ButtonInteraction, client: PaperClient) {
-        if (!(await validateDJRole(interaction, client))) return
+        if (!(await MusicController.validateDJRole(interaction, client))) return
         const member = interaction.member! as GuildMember
-        if (!(await validateVoiceChannel(interaction, client, member.voice.channel))) return
+        if (
+            !(await MusicController.validateVoiceChannel(interaction, client, member.voice.channel))
+        ) {
+            return
+        }
 
-        const player = client.moonlink?.players.get(interaction.guildId!) as Player | undefined
-        const currentTrack = player?.current
+        const player = await client.musicManager?.getPlayer(interaction.guildId!)
+        const currentTrack = player?.currentTrack
         if (!player || !currentTrack) {
             return interaction.reply({
                 content: `${emojis.warning} | 目前沒有正在播放的音樂!`,

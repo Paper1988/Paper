@@ -62,68 +62,53 @@ class InMemoryCache implements CacheClient {
 // 改用 factory pattern 避免全域狀態
 class CacheManager {
     private client: CacheClient | null = null
-    private isRedisAvailable = true
-
-    private createRedisClient(): CacheClient | null {
-        try {
-            // 動態 import 避免 require
-            const url = process.env.REDIS_URL
-            const redis = url ? new IORedis(url) : new IORedis()
-
-            redis.on('error', (err: unknown) => {
-                Logger.error('Redis 連線錯誤:', err)
-                this.isRedisAvailable = false
-            })
-
-            redis.on('connect', () => {
-                Logger.info('Redis 連線成功')
-                this.isRedisAvailable = true
-            })
-
-            Logger.info('Redis 客戶端已創建')
-            return redis as unknown as CacheClient
-        } catch (error) {
-            Logger.info('無法創建 Redis 客戶端，使用記憶體快取')
-            this.isRedisAvailable = false
-            return null
-        }
+    private createRedisClient(url: string): IORedis {
+        const redis = new IORedis(url, {
+            connectTimeout: 2000,
+            maxRetriesPerRequest: 0,
+            retryStrategy: () => null
+        })
+        redis.on('error', (error: unknown) => Logger.error('Redis 連線錯誤:', error))
+        return redis
     }
 
-    getClient(): CacheClient {
+    private getClient(): CacheClient {
         if (!this.client) {
-            const redisClient = this.createRedisClient()
-            this.client = redisClient || new InMemoryCache()
+            const url = process.env.REDIS_URL
+            this.client = url ? this.createRedisClient(url) : new InMemoryCache()
         }
-
-        // 如果 Redis 不可用，切換到記憶體快取
-        if (!this.isRedisAvailable && !(this.client instanceof InMemoryCache)) {
-            Logger.info('切換到記憶體快取')
-            this.client = new InMemoryCache()
-        }
-
         return this.client
     }
 
-    async disconnect(): Promise<void> {
-        if (!this.client) return
-
-        if (this.client instanceof InMemoryCache) {
-            this.client.destroy()
-        } else {
-            const redis = this.client as IORedis
-            await redis.quit().catch(() => redis.disconnect())
+    async execute<T>(operation: (client: CacheClient) => Promise<T>): Promise<T> {
+        const client = this.getClient()
+        try {
+            return await operation(client)
+        } catch (error) {
+            // Do not hide Redis command errors on a healthy connection.
+            if (!(client instanceof IORedis) || client.status === 'ready') throw error
+            if (this.client === client) {
+                client.disconnect()
+                this.client = new InMemoryCache()
+                Logger.info('Redis 不可用，切換到記憶體快取')
+            }
+            return operation(this.getClient())
         }
+    }
 
+    async disconnect(): Promise<void> {
+        const client = this.client
         this.client = null
+        if (client instanceof InMemoryCache) {
+            client.destroy()
+        } else if (client instanceof IORedis) {
+            client.disconnect()
+        }
     }
 }
 
 // 單例實例
 const cacheManager = new CacheManager()
-
-function getClient(): CacheClient {
-    return cacheManager.getClient()
-}
 
 export async function cacheSetJsonWithTTL(
     key: string,
@@ -132,7 +117,7 @@ export async function cacheSetJsonWithTTL(
 ): Promise<void> {
     try {
         const payload = JSON.stringify(value)
-        await getClient().setex(key, ttlSeconds, payload)
+        await cacheManager.execute((client) => client.setex(key, ttlSeconds, payload))
     } catch (error) {
         Logger.error('快取寫入失敗:', error)
         throw error
@@ -145,7 +130,7 @@ export async function cacheSetRawWithTTL(
     ttlSeconds: number
 ): Promise<void> {
     try {
-        await getClient().setex(key, ttlSeconds, rawValue)
+        await cacheManager.execute((client) => client.setex(key, ttlSeconds, rawValue))
     } catch (error) {
         Logger.error('快取寫入失敗:', error)
         throw error
@@ -154,7 +139,7 @@ export async function cacheSetRawWithTTL(
 
 export async function cacheGetJson<T = unknown>(key: string): Promise<T | null> {
     try {
-        const raw = await getClient().get(key)
+        const raw = await cacheManager.execute((client) => client.get(key))
         if (!raw) return null
 
         return JSON.parse(raw) as T
@@ -166,7 +151,7 @@ export async function cacheGetJson<T = unknown>(key: string): Promise<T | null> 
 
 export async function cacheDel(key: string): Promise<void> {
     try {
-        await getClient().del(key)
+        await cacheManager.execute((client) => client.del(key))
     } catch (error) {
         Logger.error('快取刪除失敗:', error)
         throw error

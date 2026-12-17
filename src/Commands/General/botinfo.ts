@@ -61,7 +61,7 @@ export default {
                 databaseStatus,
                 nodeVersion: process.version,
                 discordJsVersion: version,
-                activePlayers: client.moonlink?.players.playingPlayers.length ?? 0,
+                activePlayers: client.musicManager?.getDiagnostics().playingCount ?? 0,
                 guildCount: client.guilds.cache.size,
                 cachedUserCount: client.users.cache.size,
                 cachedEmojiCount: client.emojis.cache.size,

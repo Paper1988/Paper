@@ -1,7 +1,8 @@
+import { MusicController } from '@/Systems/Music/MusicController.js'
 import type { PaperClient } from '@/Structures/classes/PaperClient.js'
 import { cacheSetJsonWithTTL } from '@/libs/utils/redis.js'
-import { validateDJRole } from '@/Systems/Music.js'
 import emojis from '@/libs/emoji/emoji.js'
+import type { MusicTrack } from '@/Systems/Music/types.js'
 import type { ModalType } from '@/typings/component.js'
 import {
     ActionRowBuilder,
@@ -10,25 +11,17 @@ import {
     ModalSubmitInteraction,
     StringSelectMenuBuilder
 } from 'discord.js'
-import type { Track } from 'moonlink.js'
 import { randomUUID } from 'node:crypto'
 
 const CANDIDATE_LIMIT = 10
 const CACHE_TTL_SECONDS = 120
-
-interface CachedCandidate {
-    encoded: string
-    title: string
-    author: string
-    duration: number
-}
 
 interface CachedSourceChoices {
     guildId: string
     userId: string
     currentIdentifier: string
     currentUri: string | null
-    candidates: CachedCandidate[]
+    candidates: MusicTrack[]
 }
 
 function formatDuration(ms: number): string {
@@ -43,17 +36,18 @@ function formatDuration(ms: number): string {
 export default {
     id: 'changeSource',
     async execute(interaction: ModalSubmitInteraction, client: PaperClient) {
-        if (!(await validateDJRole(interaction, client))) return
+        if (!(await MusicController.validateDJRole(interaction, client))) return
         const guild = interaction.guild
-        if (!guild || !client.moonlink) {
+        const music = client.musicManager
+        if (!guild || !music) {
             return interaction.reply({
                 content: `${emojis.outage} | 無法使用音樂播放器。`,
                 flags: MessageFlags.Ephemeral
             })
         }
 
-        const player = client.moonlink.players.get(guild.id)
-        const currentTrack = player?.current
+        const player = await music.getPlayer(guild.id)
+        const currentTrack = player?.currentTrack
         if (!player || !currentTrack) {
             return interaction.reply({
                 content: `${emojis.warning} | 目前沒有正在播放的音樂!`,
@@ -79,29 +73,28 @@ export default {
 
         await interaction.deferReply({ flags: MessageFlags.Ephemeral })
         try {
-            const result = await client.moonlink.search({
+            const result = await music.search({
                 query: `ytsearch:${query}`,
-                requester: interaction.user.id
+                requesterId: interaction.user.id
             })
-            if (result.isError || result.loadType === 'error') {
-                throw new Error(result.exception?.message ?? 'YouTube search failed')
+            if (result.loadType === 'error') {
+                throw new Error(result.error?.message ?? 'YouTube search failed')
             }
 
             const seen = new Set<string>()
             const candidates = result.tracks
-                .filter((track: Track) => {
+                .filter((track) => {
                     if (track.sourceName !== 'youtube' || !track.encoded) return false
-                    if (track.identifier === currentTrack.identifier || seen.has(track.identifier)) return false
+                    if (
+                        track.identifier === currentTrack.identifier ||
+                        seen.has(track.identifier)
+                    ) {
+                        return false
+                    }
                     seen.add(track.identifier)
                     return true
                 })
                 .slice(0, CANDIDATE_LIMIT)
-                .map((track: Track) => ({
-                    encoded: track.encoded,
-                    title: track.title,
-                    author: track.author || '未知作者',
-                    duration: track.duration || 0
-                }))
 
             if (candidates.length === 0) {
                 return interaction.editReply({
@@ -129,13 +122,17 @@ export default {
                 .addOptions(
                     candidates.map((candidate, index) => ({
                         label: candidate.title.slice(0, 100),
-                        description: `${candidate.author} · ${formatDuration(candidate.duration)}`.slice(0, 100),
+                        description:
+                            `${candidate.author} · ${formatDuration(candidate.duration)}`.slice(
+                                0,
+                                100
+                            ),
                         value: String(index)
                     }))
                 )
 
             const embed = new EmbedBuilder()
-                .setColor(0x5865F2)
+                .setColor(0x5865f2)
                 .setTitle('找到可用版本')
                 .setDescription(
                     `目前歌曲：**${currentTrack.title}**\n請選擇想要替換的版本。選擇後會保留原本的佇列。`

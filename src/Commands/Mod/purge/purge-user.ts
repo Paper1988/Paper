@@ -1,4 +1,4 @@
-import { deleteMessageAfter } from '@/Systems/Music.js'
+import { deleteMessageAfter } from '@/libs/utils/messageUtils.js'
 import results from '@/Systems/PurgeFunction.js'
 import emojis from '@/libs/emoji/emoji.js'
 import {

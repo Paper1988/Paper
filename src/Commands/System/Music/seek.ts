@@ -1,9 +1,9 @@
 import type { PaperClient } from '@/Structures/classes/PaperClient.js'
-import { deleteMessageAfter, validateVoiceChannel } from '@/Systems/Music.js'
+import { deleteMessageAfter } from '@/libs/utils/messageUtils.js'
+import { MusicController } from '@/Systems/Music/MusicController.js'
 import emojis from '@/libs/emoji/emoji.js'
 import type { SubCommandType } from '@/typings/command'
 import { ChatInputCommandInteraction, GuildMember, MessageFlags } from 'discord.js'
-import type { Player } from 'moonlink.js'
 
 export default {
     subCommand: 'music.seek',
@@ -12,10 +12,11 @@ export default {
         const member = interaction.member! as GuildMember
         const VoiceChannel = member.voice.channel
 
-        if (!(await validateVoiceChannel(interaction, client, VoiceChannel))) return
+        if (!(await MusicController.validateVoiceChannel(interaction, client, VoiceChannel))) return
 
-        const player = client.moonlink?.players.get(interaction.guildId!) as Player
-        if (!player || !player.current) {
+        const music = client.musicManager
+        const player = await music?.getPlayer(interaction.guildId!)
+        if (!music || !player?.currentTrack) {
             return await interaction
                 .reply({
                     content: `${emojis.warning} | 目前沒有正在播放的音樂!`,
@@ -30,30 +31,33 @@ export default {
 
         if (position.includes(':')) {
             const [minutes, seconds] = position.split(':')
-            if (!minutes || !seconds)
+            if (!minutes || !seconds) {
                 return interaction.reply({
                     content: `${emojis.warning} | 無效的時間格式!`,
                     flags: MessageFlags.Ephemeral
                 })
+            }
             milliseconds = (parseInt(minutes!) * 60 + parseInt(seconds!)) * 1000
         } else {
-            if (!position)
+            if (!position) {
                 return interaction.reply({
                     content: `${emojis.warning} | 無效的時間格式!`,
                     flags: MessageFlags.Ephemeral
                 })
+            }
             milliseconds = parseInt(position) * 1000
         }
 
-        if (milliseconds === undefined || isNaN(milliseconds))
+        if (milliseconds === undefined || isNaN(milliseconds)) {
             return interaction.reply({
                 content: `${emojis.warning} | 無效的時間格式!`,
                 flags: MessageFlags.Ephemeral
             })
+        }
 
-        await player.seek(milliseconds)
+        await music.seek(player.guildId, milliseconds)
         return interaction.reply({
-            content: `<:rightarrow:1265561736593801276> | 成功跳至 **\`${secondsToDuration(milliseconds)}\`**`
+            content: `<:rightarrow:1265561736593801276> | 成功跳至 **\`${secondsToDuration(milliseconds / 1000)}\`**`
         })
     }
 } as SubCommandType

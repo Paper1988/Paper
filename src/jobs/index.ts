@@ -1,8 +1,8 @@
 import client from '@/index.js'
 import cron from 'node-cron'
-import BotStatusHistory from '@/Structures/Schemas/BotStatusHistory.js'
 import { checkMeetingTimers } from './meetingTimers.js'
 import { checkExpiringPolls } from './pollClosing.js'
+import { recordBotStatus } from './botStatusHistory.js'
 import { aggregateWeeklyStats } from './weeklyAggregation.js'
 
 class CronJob {
@@ -64,10 +64,7 @@ class CronJob {
         // Record bot readiness every five minutes for the dashboard history chart.
         this.schedule('*/5 * * * *', async () => {
             try {
-                await BotStatusHistory.create({
-                    timestamp: new Date(),
-                    status: client.isReady() ? 1 : 0
-                })
+                await recordBotStatus(client)
             } catch (error) {
                 console.error('記錄機器人狀態失敗', error)
             }

@@ -12,7 +12,7 @@ import {
     StringSelectMenuBuilder,
     type APISelectMenuOption
 } from 'discord.js'
-import type { Track } from 'moonlink.js'
+import type { MusicTrack } from '@/Systems/Music/types.js'
 
 export default {
     data: new SlashCommandBuilder()
@@ -62,7 +62,7 @@ export default {
         const playlistName = interaction.options.getString('playlist')
         const searchQuery = interaction.options.getString('search')!
 
-        if (!client.moonlink) {
+        if (!client.musicManager) {
             return await interaction.reply({
                 content: `${emojis.outage} | 發生未知錯誤，無法搜尋歌曲`,
                 flags: MessageFlags.Ephemeral
@@ -82,9 +82,9 @@ export default {
                 })
             }
 
-            const result = await client.moonlink.search({
+            const result = await client.musicManager.search({
                 query: searchQuery,
-                requester: interaction.user
+                requesterId: interaction.user.id
             })
 
             if (!result.tracks.length) {
@@ -100,8 +100,8 @@ export default {
 
             const options = result.tracks
                 .slice(0, 25)
-                .filter((track: Track) => track.uri)
-                .map((track: Track) => {
+                .filter((track: MusicTrack) => track.uri)
+                .map((track: MusicTrack) => {
                     const label =
                         track.title.length > 100
                             ? track.title.substring(0, 97) + '...'

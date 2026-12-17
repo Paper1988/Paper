@@ -1,4 +1,4 @@
-import { deleteMessageAfter } from '@/Systems/Music.js'
+import { deleteMessageAfter } from '@/libs/utils/messageUtils.js'
 import { type Interaction, EmbedBuilder } from 'discord.js'
 import { CONFIG } from './interactionUtils.js'
 

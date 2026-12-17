@@ -14,7 +14,7 @@ import {
     VoiceChannel,
     type MessageActionRowComponentBuilder
 } from 'discord.js'
-import { Player, Track } from 'moonlink.js'
+import type { MusicPlayerSnapshot, MusicTrack } from './types.js'
 
 // ==================== MusicRenderer ====================
 
@@ -22,7 +22,7 @@ export class MusicRenderer {
     /**
      * 生成音樂播放器的三排控制按鈕
      */
-    static buildButtons(player: Player) {
+    static buildButtons(player: MusicPlayerSnapshot) {
         const createButton = (
             customId: string,
             emoji: string,
@@ -45,7 +45,7 @@ export class MusicRenderer {
                 'previous',
                 emojis.backforward,
                 ButtonStyle.Secondary,
-                player.previous.length === 0
+                player.previousCount === 0
             ),
             createButton(
                 'togglePause',
@@ -56,7 +56,7 @@ export class MusicRenderer {
                 'skip',
                 emojis.frontforward,
                 ButtonStyle.Secondary,
-                player.autoPlay ? false : player.queue.tracks.length < 1
+                player.autoPlay ? false : player.queue.length < 1
             ),
             createButton('shuffle', emojis.shuffle, ButtonStyle.Secondary)
         ])
@@ -97,7 +97,12 @@ export class MusicRenderer {
     /**
      * 生成音樂播放器嵌入訊息的完整 payload（embed + components）
      */
-    static buildPlayerStatus(player: Player, client: PaperClient, track: Track, completed = false) {
+    static buildPlayerStatus(
+        player: MusicPlayerSnapshot,
+        client: PaperClient,
+        track: MusicTrack,
+        completed = false
+    ) {
         if (!track?.title || !player) {
             console.error('MusicRenderer: Missing required properties', {
                 track: !!track,
@@ -113,7 +118,7 @@ export class MusicRenderer {
         }
 
         const songDuration = track.duration || 0
-        const currentPosition = completed ? songDuration : track.position
+        const currentPosition = completed ? songDuration : player.position
         const isLive = track.isStream || !songDuration
 
         const getProgressDisplay = () => {
@@ -126,11 +131,7 @@ export class MusicRenderer {
             return player.loop === 'queue' ? '整個佇列' : '單曲'
         }
 
-        const mirroredTrack = track.pluginInfo?.mirroredTrack as
-            | { sourceName?: string }
-            | undefined
-        const mirroredSourceName =
-            mirroredTrack?.sourceName || player.get<string>('mirroredSourceName')
+        const mirroredSourceName = track.playbackSource
         const sourceLabels: Record<string, string> = {
             soundcloud: 'SoundCloud',
             youtubemusic: 'YouTube Music',
@@ -160,20 +161,21 @@ export class MusicRenderer {
             : MusicUtils.generateProgressBar(currentPosition, songDuration, barLength)
 
         const voiceChannel = client.channels.cache.get(player.voiceChannelId) as
-            | VoiceChannel
-            | undefined
+            VoiceChannel | undefined
 
         return {
             embeds: [
                 new EmbedBuilder()
-                    .setColor(completed ? 0xA3A3A3 : player.paused ? 0xFAA61A : 0x57F287)
+                    .setColor(completed ? 0xa3a3a3 : player.paused ? 0xfaa61a : 0x57f287)
                     .setDescription(
                         `${emojis.music} | [${track.title}](${track.uri}) - \` ${MusicUtils.millisToDuration(songDuration)} \``
                     )
                     .setAuthor({
-                        name: client.users.cache.get(track.requester)?.username ?? '未知用戶',
+                        name:
+                            client.users.cache.get(track.requesterId ?? '')?.username ?? '未知用戶',
                         iconURL:
-                            client.users.cache.get(track.requester)?.displayAvatarURL() ?? undefined
+                            client.users.cache.get(track.requesterId ?? '')?.displayAvatarURL() ??
+                            undefined
                     })
                     .addFields(
                         {
@@ -216,12 +218,14 @@ export class MusicRenderer {
                             : []),
                         {
                             name: `${emojis.playlist}播放清單`,
-                            value: `\`${player.queue.tracks.length + 1} 首歌曲\``,
+                            value: `\`${player.queue.length + 1} 首歌曲\``,
                             inline: true
-                        },
+                        }
                     )
-                    .setImage(track.sourceName === 'youtube' ? track.thumbnail : null)
-                    .setThumbnail(track.sourceName === 'spotify' ? track.thumbnail : null)
+                    .setImage(track.sourceName === 'youtube' ? (track.artworkUrl ?? null) : null)
+                    .setThumbnail(
+                        track.sourceName === 'spotify' ? (track.artworkUrl ?? null) : null
+                    )
                     .setTimestamp()
                     .setFooter({
                         text: `在 ${voiceChannel?.name ?? '未知頻道'} 中播放`

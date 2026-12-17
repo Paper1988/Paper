@@ -11,19 +11,15 @@ async function gracefulShutdown(client: PaperClient): Promise<void> {
 
     const cleanupTasks: Array<[string, () => Promise<unknown>]> = [
         [
-            'Moonlink 音樂播放器',
-            async () => {
-                if (!client.moonlink) return
-                for (const player of [...client.moonlink.players.all]) {
-                    player.destroy('shutdown')
-                }
-            },
+            '音樂播放器',
+            async () => client.musicManager?.destroy(),
         ],
         ['API Server', () => client.stopApiServer()],
         ['MongoDB', () => mongoose.disconnect()],
         ['Sentry', () => Sentry.close(2_000)],
     ]
 
+    client.emit('shutdown')
     for (const task of cron.getTasks().values()) {
         task.stop()
     }
@@ -38,7 +34,7 @@ async function gracefulShutdown(client: PaperClient): Promise<void> {
     }
 
     try {
-        client.destroy()
+        await client.destroy()
         Logger.info('Discord Gateway 已關閉，Paper 即將退出。')
     } catch (error) {
         Logger.error('關閉 Discord Gateway 時發生錯誤：', error as Error)

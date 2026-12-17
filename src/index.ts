@@ -71,6 +71,7 @@ const shutdown = async (signal: NodeJS.Signals): Promise<void> => {
 
     try {
         await client.stopApiServer()
+        await client.musicManager?.destroy()
         await client.destroy()
         await mongoose.disconnect()
         Logger.info('Paper 已安全關閉')
