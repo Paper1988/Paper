@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import {
     Collection,
     PermissionFlagsBits,
+    type ButtonInteraction,
     type ChatInputCommandInteraction,
     type StringSelectMenuInteraction,
     type GuildMember
@@ -15,6 +16,8 @@ import {
 } from '@/Systems/Music/MusicPermissions.js'
 import type { MusicPlayerSnapshot } from '@/Systems/Music/types.js'
 import type { PaperClient } from '@/Structures/classes/PaperClient.js'
+import related from '@/Buttons/Music/related.js'
+import { MusicSessionManager } from '@/Systems/Music/MusicSessionManager.js'
 import play from '@/Commands/System/Music/play.js'
 import changeSource from '@/Menus/Music/changeSource.js'
 import { cacheSetJsonWithTTL, cacheDel } from '@/libs/utils/redis.js'
@@ -244,6 +247,64 @@ describe('Music permissions', () => {
             assert.deepEqual(calls, ['enqueue'])
         } finally {
             MusicDB.findOne = find
+        }
+    })
+
+    it('previews related tracks without enqueueing and rechecks voice on explicit add', async () => {
+        const { guild, player, voice } = fixture()
+        const channel = voice.channel
+        Object.assign(player, { guildId: guild.id, queue: [], playbackId: Symbol('first') })
+        const track = {
+            identifier: 'other',
+            title: 'Song',
+            uri: 'https://example.org/song',
+            requesterId: 'user'
+        }
+        const writes: unknown[] = []
+        const client = {
+            musicSessions: new MusicSessionManager(),
+            musicManager: {
+                getPlayer: async () => player,
+                isCurrent: () => true,
+                search: async () => ({ tracks: [track] }),
+                enqueue: async (_: string, tracks: unknown[]) => writes.push(tracks)
+            }
+        } as unknown as PaperClient
+        const previews: string[] = []
+        const messages: string[] = []
+        const interaction = {
+            guild,
+            guildId: guild.id,
+            user: { id: 'user' },
+            deferred: true,
+            deferReply: async () => {},
+            deferUpdate: async () => {},
+            editReply: async ({ content, components }) => {
+                if (content) messages.push(content)
+                if (components?.length) {
+                    previews.push(components[0].toJSON().components[0].custom_id.split(':')[1])
+                }
+            }
+        } as unknown as ButtonInteraction
+        try {
+            await related.execute(interaction, client)
+            voice.channel = null
+            await related.execute(interaction, client)
+            assert.equal(previews.length, 2)
+            assert.equal(writes.length, 0)
+            await related.execute(interaction, client, [previews[0]!])
+            assert.match(messages.at(-1)!, /語音頻道/)
+            voice.channel = channel
+            await Promise.all(
+                [1, 2].map(() => related.execute(interaction, client, [previews[0]!]))
+            )
+            assert.deepEqual(writes, [[track]])
+            Object.assign(player, { playbackId: Symbol('second') })
+            await related.execute(interaction, client, [previews[1]!])
+            assert.match(messages.at(-1)!, /已變更/)
+            assert.equal(writes.length, 1)
+        } finally {
+            for (const token of previews) await cacheDel(`music:related:guild:user:${token}`)
         }
     })
 
