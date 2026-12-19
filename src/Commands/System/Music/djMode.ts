@@ -13,16 +13,6 @@ export default {
         const enabled = interaction.options.getBoolean('enabled', true)
 
         try {
-            if (enabled) {
-                const settings = await MusicDB.findOne({ GuildID: guild.id }).lean()
-                if (!settings?.DJRoleID || !guild.roles.cache.has(settings.DJRoleID)) {
-                    return interaction.reply({
-                        content: '啟用 DJ 模式前，請先使用 /music dj create 建立 DJ 身份組，或使用 /music dj bind 綁定既有身份組。',
-                        flags: MessageFlags.Ephemeral
-                    })
-                }
-            }
-
             await MusicDB.findOneAndUpdate(
                 { GuildID: guild.id },
                 { $set: { DJModeEnabled: enabled } },
@@ -31,8 +21,8 @@ export default {
 
             return interaction.reply({
                 content: enabled
-                    ? '已啟用 DJ 模式。現在只有具備此伺服器 DJ 身份組的成員可以控制音樂。'
-                    : '已停用 DJ 模式。現在所有伺服器成員都可以使用音樂控制功能；原本綁定的 DJ 身份組會保留。',
+                    ? '已啟用 DJ 模式。點歌者可控制自己的歌曲。未綁定 DJ 身份組時，不會授予臨時播放器控制權。'
+                    : '已停用 DJ 模式。現在所有同語音頻道的成員都可以使用音樂控制功能；原本綁定的 DJ 身份組會保留。',
                 flags: MessageFlags.Ephemeral
             })
         } catch (error) {

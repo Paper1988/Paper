@@ -1,5 +1,5 @@
 import type { PaperClient } from '@/Structures/classes/PaperClient.js'
-import { deleteMessageAfter, validateVoiceChannel } from '@/Systems/Music.js'
+import { deleteMessageAfter } from '@/libs/utils/messageUtils.js'
 import emojis from '@/libs/emoji/emoji.js'
 import type { ButtonType } from '@/typings/component.js'
 import {
@@ -8,25 +8,19 @@ import {
     ButtonInteraction,
     ButtonStyle,
     EmbedBuilder,
-    GuildMember,
     MessageFlags,
     TextChannel
 } from 'discord.js'
 import Genius from 'genius-lyrics-axios'
 import { cleanGeniusLyrics } from '@/libs/utils/cleanGeniusLyrics.js'
-import type { Player } from 'moonlink.js'
 
 export default {
     id: 'lyrics',
     async execute(interaction: ButtonInteraction, client: PaperClient) {
         await interaction.deferReply({ flags: MessageFlags.Ephemeral })
-        const member = interaction.member! as GuildMember
-        const voiceChannel = member.voice.channel
 
-        if (!(await validateVoiceChannel(interaction, client, voiceChannel))) return
-
-        const player = client.moonlink?.players.get(interaction.guildId!) as Player | undefined
-        const track = player?.current
+        const player = await client.musicManager?.getPlayer(interaction.guildId!)
+        const track = player?.currentTrack
 
         if (!player || !track) {
             return await interaction
@@ -62,7 +56,7 @@ export default {
             }
 
             // Keep only one lyrics message per player so repeated clicks do not flood the channel.
-            const previousLyricsMessageId = player.data.musicLyricsMsgId as string | undefined
+            const previousLyricsMessageId = client.musicSessions.get(player.guildId).lyricsMessageId
             if (previousLyricsMessageId) {
                 try {
                     const previousMessage = await channel.messages.fetch(previousLyricsMessageId)
@@ -83,7 +77,7 @@ export default {
                 .setTitle(`歌詞｜${track.title}`.slice(0, 256))
                 .setAuthor({ name: track.author || '未知歌手' })
                 .setDescription(displayedLyrics)
-                .setImage(track.thumbnail || null)
+                .setImage(track.artworkUrl || null)
                 .setFooter({ text: '資料來源：Genius Lyrics' })
                 .setColor('Gold')
 
@@ -100,7 +94,7 @@ export default {
                 components: [closeButton],
                 allowedMentions: { parse: [] }
             })
-            player.set('musicLyricsMsgId', lyricsMessage.id)
+            client.musicSessions.get(player.guildId).lyricsMessageId = lyricsMessage.id
 
             await interaction.editReply({
                 content: `${emojis.correct} | 已將歌詞顯示在主播放器下方。`
@@ -110,9 +104,7 @@ export default {
                 embeds: [
                     new EmbedBuilder()
                         .setColor('Red')
-                        .setDescription(
-                            `${emojis.outage} | 取得歌詞時發生錯誤，請稍後再試。`
-                        )
+                        .setDescription(`${emojis.outage} | 取得歌詞時發生錯誤，請稍後再試。`)
                 ]
             })
         }

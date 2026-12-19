@@ -1,6 +1,7 @@
 import { expect } from 'chai'
 import dotenv from 'dotenv'
 import fs from 'fs'
+import { createServer } from 'node:net'
 import IORedis from 'ioredis'
 import { after, before, describe, it } from 'mocha'
 
@@ -35,7 +36,8 @@ describe('Redis Cache Tests', function () {
         if (process.env.REDIS_URL) {
             const client = new IORedis(process.env.REDIS_URL, {
                 maxRetriesPerRequest: 1,
-                connectTimeout: 5000
+                connectTimeout: 2000,
+                retryStrategy: () => null
             })
             try {
                 await client.ping()
@@ -43,7 +45,7 @@ describe('Redis Cache Tests', function () {
             } catch {
                 usingRealRedis = false
             } finally {
-                await client.quit().catch(() => {})
+                client.disconnect()
             }
         }
 
@@ -248,5 +250,32 @@ describe('Redis Cache Tests', function () {
                 expect(actual).to.deep.equal(expected, `Failed for key: ${key}`)
             })
         })
+    })
+})
+
+describe('Redis offline fallback', function () {
+    it('retries the first cache operation in memory when the configured server is unavailable', async function () {
+        const server = createServer()
+        await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+        const address = server.address()
+        if (!address || typeof address === 'string') throw new Error('Missing test port')
+        await new Promise<void>((resolve, reject) =>
+            server.close((error) => (error ? reject(error) : resolve()))
+        )
+        const original = process.env.REDIS_URL
+        await cacheDisconnect()
+        process.env.REDIS_URL = 'redis://127.0.0.1:' + address.port
+        try {
+            await Promise.all([
+                cacheSetJsonWithTTL('offline:a', { value: 1 }, 60),
+                cacheSetJsonWithTTL('offline:b', { value: 2 }, 60)
+            ])
+            expect(await cacheGetJson('offline:a')).to.deep.equal({ value: 1 })
+            expect(await cacheGetJson('offline:b')).to.deep.equal({ value: 2 })
+        } finally {
+            await cacheDisconnect()
+            if (original === undefined) delete process.env.REDIS_URL
+            else process.env.REDIS_URL = original
+        }
     })
 })

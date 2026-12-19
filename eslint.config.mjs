@@ -4,8 +4,6 @@ import js from '@eslint/js'
 import typescriptEslint from '@typescript-eslint/eslint-plugin'
 import tsParser from '@typescript-eslint/parser'
 import _import from 'eslint-plugin-import'
-import prettier from 'eslint-plugin-prettier'
-import eslintPluginPrettierRecommended from 'eslint-plugin-prettier/recommended'
 import { defineConfig } from 'eslint/config'
 import globals from 'globals'
 import path from 'node:path'
@@ -20,8 +18,8 @@ const compat = new FlatCompat({
 })
 
 export default defineConfig([
-    eslintPluginPrettierRecommended,
     {
+        files: ['src/**/*.ts'],
         extends: fixupConfigRules(
             compat.extends(
                 'eslint:recommended',
@@ -34,8 +32,7 @@ export default defineConfig([
 
         plugins: {
             '@typescript-eslint': fixupPluginRules(typescriptEslint),
-            import: fixupPluginRules(_import),
-            prettier: fixupPluginRules(prettier)
+            import: fixupPluginRules(_import)
         },
 
         languageOptions: {
@@ -44,6 +41,7 @@ export default defineConfig([
             },
 
             parser: tsParser,
+            parserOptions: { project: './tsconfig.json', tsconfigRootDir: __dirname },
             ecmaVersion: 'latest',
             sourceType: 'module'
         },
@@ -162,7 +160,6 @@ export default defineConfig([
             semi: ['error', 'never'],
             'space-before-blocks': 'error',
             '@typescript-eslint/no-unused-vars': 'off',
-            endOfLine: 'lf',
             /*'@typescript-eslint/no-non-null-assertion': 'warning', */
 
             'space-before-function-paren': 'off',

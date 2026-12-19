@@ -1,15 +1,15 @@
+import { authorizeMusic } from '@/Systems/Music/MusicPermissions.js'
 import type { PaperClient } from '@/Structures/classes/PaperClient.js'
-import { MusicDbFetch, deleteMessageAfter, validateDJRole } from '@/Systems/Music.js'
+import { MusicRepository } from '@/Systems/Music/MusicRepository.js'
 import emojis from '@/libs/emoji/emoji.js'
 import { Logger } from '@/libs/utils/logger.js'
 import type { MenuType } from '@/typings/component.js'
 import { GuildMember, MessageFlags, TextChannel, type AnySelectMenuInteraction } from 'discord.js'
-import type { Player, Track } from 'moonlink.js'
+import type { MusicTrack } from '@/Systems/Music/types.js'
 
 export default {
     id: 'addSong',
     async execute(interaction: AnySelectMenuInteraction, client: PaperClient) {
-        if (!(await validateDJRole(interaction, client))) return
         const songUrl = interaction.values[0]
 
         if (!interaction.member || !(interaction.member instanceof GuildMember)) {
@@ -35,7 +35,7 @@ export default {
             })
         }
 
-        if (!client.moonlink) {
+        if (!client.musicManager) {
             return interaction.reply({
                 content: `${emojis.outage} | 發生未知錯誤`,
                 flags: MessageFlags.Ephemeral
@@ -43,38 +43,27 @@ export default {
         }
 
         try {
-            const db = await MusicDbFetch(interaction.guild!)
-            const currentPlayer = client.moonlink.players.get(interaction.guildId!) as Player
-
-            let player: Player
-
-            if (!currentPlayer) {
-                player = client.moonlink.players.create({
-                    guildId: interaction.guildId!,
-                    voiceChannelId: VoiceChannel.id,
-                    textChannelId: interaction.channel.id,
-                    autoLeave: true,
-                    autoPlay: db.autoplay ?? false,
-                    loop: db.repeatMode ?? 'off',
-                    volume: db.volume ?? 50
+            const db = await MusicRepository.fetchGuildSettings(interaction.guild!)
+            const music = client.musicManager
+            if (!(await authorizeMusic(interaction, client, 'enqueue', VoiceChannel.id))) return
+            const player = await music.getOrCreatePlayer({
+                guildId: interaction.guildId!,
+                voiceChannelId: VoiceChannel.id,
+                textChannelId: interaction.channel.id,
+                autoPlay: db.autoplay ?? false,
+                loop: db.repeatMode ?? 'off',
+                volume: db.volume ?? 50
+            })
+            if (player.voiceChannelId !== VoiceChannel.id) {
+                return interaction.reply({
+                    content: '請加入機器人所在的語音頻道',
+                    flags: MessageFlags.Ephemeral
                 })
-            } else {
-                if (currentPlayer.voiceChannelId && currentPlayer.voiceChannelId !== VoiceChannel.id) {
-                    return interaction.reply({
-                        content: `${emojis.warning} | Paper 目前正在其他語音頻道播放，請先在該頻道使用或停止播放器`,
-                        flags: MessageFlags.Ephemeral
-                    })
-                }
-                player = currentPlayer
             }
 
-            if (!player.connected) {
-                await player.connect({ selfDeaf: true })
-            }
-
-            const result = await client.moonlink.search({
+            const result = await client.musicManager.search({
                 query: songUrl!,
-                requester: interaction.user
+                requesterId: interaction.user.id
             })
 
             if (!result.tracks.length || !result.tracks[0]) {
@@ -84,11 +73,21 @@ export default {
                 })
             }
 
-            const track = result.tracks[0] as Track
-            player.queue.add(track)
+            const track = result.tracks[0] as MusicTrack
+            if (!(await authorizeMusic(interaction, client, 'enqueue', VoiceChannel.id))) return
+            await music.enqueue(player.guildId, [track])
 
-            if (!player.playing && !player.paused) {
-                await player.play()
+            const access = await authorizeMusic(interaction, client, 'enqueue', VoiceChannel.id)
+            if (!access) return
+            const latest = access.player
+            if (
+                latest &&
+                latest.playerId === player.playerId &&
+                !latest.currentTrack &&
+                !latest.playing &&
+                !latest.paused
+            ) {
+                await music.play(player.guildId)
             }
 
             await interaction.reply({

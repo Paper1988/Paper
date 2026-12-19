@@ -1,23 +1,20 @@
+import { authorizeMusic } from '@/Systems/Music/MusicPermissions.js'
 import emojis from '@/libs/emoji/emoji.js'
 import type { PaperClient } from '@/Structures/classes/PaperClient.js'
-import { deleteMessageAfter, validateDJRole, validateVoiceChannel } from '@/Systems/Music.js'
+import { deleteMessageAfter } from '@/libs/utils/messageUtils.js'
 import type { ButtonType } from '@/typings/component.js'
-import type { ButtonInteraction, GuildMember } from 'discord.js'
-import type { Player } from 'moonlink.js'
+import type { ButtonInteraction } from 'discord.js'
 
 export default {
     id: 'shuffle',
     async execute(interaction: ButtonInteraction, client: PaperClient) {
-        if (!(await validateDJRole(interaction, client))) return
-
         await interaction.deferReply()
-        const member = interaction.member! as GuildMember
-        const VoiceChannel = member.voice.channel
 
-        if (!(await validateVoiceChannel(interaction, client, VoiceChannel))) return
-
-        const player = client.moonlink?.players.get(interaction.guildId!) as Player
-        if (!player || !player.current) {
+        const music = client.musicManager
+        const access = await authorizeMusic(interaction, client, 'player')
+        if (!access) return
+        const { player } = access
+        if (!music || !player?.currentTrack) {
             return await interaction
                 .editReply({
                     content: `${emojis.warning} | 目前沒有正在播放的音樂!`
@@ -25,7 +22,7 @@ export default {
                 .then(deleteMessageAfter)
         }
 
-        player.shuffle()
+        await music.shuffle(player.guildId)
 
         return interaction
             .editReply({

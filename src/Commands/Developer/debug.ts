@@ -7,47 +7,19 @@ import {
 } from 'discord.js'
 
 function getMusicNodeInfo(client: PaperClient, guildId?: string | null): string {
-    if (!client.moonlink) return '音樂節點: 未啟用'
-
-    const nodeManager = client.moonlink.nodes
-    const totalNodes = nodeManager.nodes.size
-    const onlineCount = nodeManager.onlineNodes.length
-    const readyCount = nodeManager.ready.length
-    const readyIds = new Set(
-        nodeManager.ready.map((node: { identifier: string }) => node.identifier)
-    )
-
-    const localPlayersByNode = new Map<string, number>()
-    for (const player of client.moonlink.players.all) {
-        const id = player.node.identifier
-        localPlayersByNode.set(id, (localPlayersByNode.get(id) ?? 0) + 1)
-    }
-
-    const nodeLines = [...nodeManager.nodes.values()].map((node) => {
-        const status = readyIds.has(node.identifier) ? '就緒' : node.connected ? '連線中' : '離線'
-        const ping = node.latency >= 0 ? `${node.latency}ms` : 'N/A'
-        const remotePlayers = node.stats?.players ?? '-'
-        const localPlayers = localPlayersByNode.get(node.identifier) ?? 0
-        return `  ${node.identifier}: ${status} | Ping ${ping} | 本機 ${localPlayers} | 節點 ${remotePlayers}`
-    })
-
-    const playerCount = client.moonlink.players.size
-    const playingCount = client.moonlink.players.playingPlayers.length
-
+    if (!client.musicManager) return '音樂節點: 未啟用'
+    const stats = client.musicManager.getDiagnostics(guildId ?? undefined)
     const lines = [
-        `音樂節點: ${onlineCount}/${totalNodes} 已連線, ${readyCount} 就緒`,
-        `播放器: ${playingCount}/${playerCount} 正在播放`
+        `音樂節點: ${stats.onlineCount}/${stats.totalNodes} 已連線, ${stats.readyCount} 就緒`,
+        `播放器: ${stats.playingCount}/${stats.playerCount} 正在播放`
     ]
-
-    if (guildId) {
-        const guildPlayer = client.moonlink.players.get(guildId)
-        lines.push(
-            guildPlayer
-                ? `本伺服器節點: ${guildPlayer.node.identifier}`
-                : '本伺服器節點: 無播放器'
-        )
-    }
-
+    if (guildId) lines.push(`本伺服器節點: ${stats.guildNode ?? '無播放器'}`)
+    const nodeLines = stats.nodes.map((node) => {
+        const status =
+            node.status === 'ready' ? '就緒' : node.status === 'connected' ? '連線中' : '離線'
+        const ping = node.latency >= 0 ? `${node.latency}ms` : 'N/A'
+        return `  ${node.identifier}: ${status} | Ping ${ping} | 本機 ${node.localPlayers} | 節點 ${node.remotePlayers ?? '-'}`
+    })
     lines.push(...nodeLines)
     return lines.join('\n')
 }

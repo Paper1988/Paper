@@ -1,23 +1,22 @@
+import { authorizeMusic } from '@/Systems/Music/MusicPermissions.js'
 import type { PaperClient } from '@/Structures/classes/PaperClient.js'
-import { deleteMessageAfter, validateVoiceChannel } from '@/Systems/Music.js'
+import { deleteMessageAfter } from '@/libs/utils/messageUtils.js'
 import emojis from '@/libs/emoji/emoji.js'
 import { Logger } from '@/libs/utils/logger.js'
-import { ChatInputCommandInteraction, GuildMember, MessageFlags } from 'discord.js'
-import type { Player } from 'moonlink.js'
+import { ChatInputCommandInteraction, MessageFlags } from 'discord.js'
 
 export default {
     subCommand: 'music.jump',
     async execute(interaction: ChatInputCommandInteraction, client: PaperClient) {
         const { options } = interaction
-        const member = interaction.member! as GuildMember
-        const VoiceChannel = member.voice.channel!
 
         const position = options.getNumber('position')!
 
-        if (!(await validateVoiceChannel(interaction, client, VoiceChannel))) return
-
-        const player = client.moonlink?.players.get(interaction.guildId!) as Player
-        if (!player || !player.current) {
+        const music = client.musicManager
+        const access = await authorizeMusic(interaction, client, 'player')
+        if (!access) return
+        const { player } = access
+        if (!music || !player?.currentTrack) {
             return await interaction
                 .reply({
                     content: `${emojis.warning} | 目前沒有正在播放的音樂!`,
@@ -26,12 +25,15 @@ export default {
                 .then(deleteMessageAfter)
         }
 
-        await player
-            .skip(position)
+        const jump =
+            position < 0
+                ? music.previous(player.guildId, -position - 1)
+                : music.skip(player.guildId, position - 1)
+        await jump
             .then(async () => {
                 return interaction
                     .reply({
-                        content: `${emojis.frontforward} | 成功跳至清單位置 \`${position}\` - ${player.queue.tracks[position]}`
+                        content: `${emojis.frontforward} | 成功跳至清單位置 \`${position}\` - ${player.queue[position - 1]?.title ?? ''}`
                     })
                     .then(deleteMessageAfter)
             })

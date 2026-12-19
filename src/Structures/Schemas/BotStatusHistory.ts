@@ -11,6 +11,7 @@ const botStatusHistorySchema = new Schema(
     }
 )
 
+// Keep enough history for troubleshooting without unbounded collection growth.
 botStatusHistorySchema.index({ timestamp: 1 }, { expireAfterSeconds: 60 * 60 * 24 * 30 })
 
 export default model('BotStatusHistory', botStatusHistorySchema)

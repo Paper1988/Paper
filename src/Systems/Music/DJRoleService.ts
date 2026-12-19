@@ -1,8 +1,15 @@
 import MusicDB from '@/Structures/Schemas/MusicDB.js'
-import { MessageFlags, PermissionFlagsBits, type ChatInputCommandInteraction, type Guild } from 'discord.js'
+import {
+    MessageFlags,
+    PermissionFlagsBits,
+    type ChatInputCommandInteraction,
+    type Guild
+} from 'discord.js'
 
-/** Only the server owner or a member with Manage Roles can configure DJ access. */
-export async function authorizeDJRoleManager(interaction: ChatInputCommandInteraction): Promise<Guild | null> {
+/** Only the server owner or a guild administrator can configure DJ access. */
+export async function authorizeDJRoleManager(
+    interaction: ChatInputCommandInteraction
+): Promise<Guild | null> {
     const guild = interaction.guild
     if (!guild) {
         await interaction.reply({
@@ -12,13 +19,13 @@ export async function authorizeDJRoleManager(interaction: ChatInputCommandIntera
         return null
     }
 
-    const canManageRoles =
+    const canConfigure =
         guild.ownerId === interaction.user.id ||
-        interaction.memberPermissions?.has(PermissionFlagsBits.ManageRoles) === true
+        interaction.memberPermissions?.has(PermissionFlagsBits.Administrator) === true
 
-    if (!canManageRoles) {
+    if (!canConfigure) {
         await interaction.reply({
-            content: '你需要「管理身分組」權限才能設定 DJ 身份組。',
+            content: '你需要「管理員」權限才能設定 DJ 權限。',
             flags: MessageFlags.Ephemeral
         })
         return null

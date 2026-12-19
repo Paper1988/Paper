@@ -1,4 +1,4 @@
-import { deleteMessageAfter } from '@/Systems/Music.js'
+import { deleteMessageAfter } from '@/libs/utils/messageUtils.js'
 import { sendModeratorLog } from '@/Systems/ModeratorLog.js'
 import type { ChatInputCommandInteraction } from 'discord.js'
 

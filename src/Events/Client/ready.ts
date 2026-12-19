@@ -21,8 +21,7 @@ import Giveaway from '@/Structures/Schemas/Giveaway.js'
 import GiveawayHistory from '@/Structures/Schemas/GiveawayHistory.js'
 import GiveawayStats from '@/Structures/Schemas/GiveawayStats.js'
 
-import { registerMoonlinkEvents } from '@/Systems/MoonlinkEvents.js'
-import { reloadMusicNodes } from '@/Systems/Music/reloadMusicNodes.js'
+import { registerMusicEvents } from '@/Systems/MusicEvents.js'
 import { checkMongoDBHealth, safeDbOperation } from '@/libs/utils/dbHealthCheck.js'
 import { Logger } from '@/libs/utils/logger.js'
 import type { EventType } from '@/typings/event.js'
@@ -61,12 +60,13 @@ export default {
             loadMenus(client)
         ])
 
-        if (client.moonlink && client.user?.id) {
+        if (client.musicManager && client.user?.id) {
             try {
-                registerMoonlinkEvents(client)
-                Logger.info('Moonlink 已成功初始化並註冊事件')
+                registerMusicEvents(client)
+                await client.musicManager.initialize()
+                Logger.info('音樂系統已成功初始化並註冊事件')
             } catch (error) {
-                Logger.error('Moonlink 初始化失敗:', error)
+                Logger.error('音樂系統初始化失敗:', error)
             }
         }
 
@@ -89,9 +89,7 @@ export default {
                 }
                 if (mongoose.connection.readyState !== 1 && mongoose.connection.readyState !== 2) {
                     Logger.info('🔄 嘗試重新連線至 MongoDB...')
-                    connectToDB(0, 3).catch((err) =>
-                        Logger.error('健康檢查重連失敗:', err.stack)
-                    )
+                    connectToDB(0, 3).catch((err) => Logger.error('健康檢查重連失敗:', err.stack))
                 }
             } else {
                 Logger.info(`MongoDB 健康檢查通過 (延遲: ${healthStatus.details.ping}ms)`)
@@ -119,7 +117,10 @@ export default {
                             await endGiveaway(giveaway.messageId, client)
                             Logger.info(`成功結束抽獎活動: ${giveaway.messageId}`)
                         } catch (error) {
-                            Logger.error(`結束抽獎活動時發生錯誤 (ID: ${giveaway.messageId}):`, error)
+                            Logger.error(
+                                `結束抽獎活動時發生錯誤 (ID: ${giveaway.messageId}):`,
+                                error
+                            )
                             await Giveaway.updateOne(
                                 { messageId: giveaway.messageId },
                                 { $set: { ended: true, hasError: true } }
@@ -139,33 +140,36 @@ export default {
 
         // 每天 09:00、21:00（台灣時間）排程重新載入音樂節點
         let nodeReloadPending = false
+        let reloadInProgress = false
 
-        const attemptNodeReload = () => {
-            if (!nodeReloadPending) return
+        const attemptNodeReload = async () => {
+            if (!nodeReloadPending || reloadInProgress) return
 
-            if (!client.moonlink) {
-                Logger.warn('定時重新載入音樂節點：Moonlink 尚未啟用，取消本次任務')
+            const music = client.musicManager
+            if (!music) {
+                Logger.warn('定時重新載入音樂節點：音樂服務尚未啟用，取消本次任務')
                 nodeReloadPending = false
                 return
             }
 
-            const activePlayers = client.moonlink.players.all.filter(
-                (player) => player.playing || player.paused
-            )
+            const activePlayers = music.getDiagnostics().activeCount
 
-            if (activePlayers.length > 0) {
+            if (activePlayers > 0) {
                 Logger.info(
-                    `定時重新載入音樂節點延後：目前有 ${activePlayers.length} 個伺服器正在播放或暫停歌曲，將於 5 分鐘後重試`
+                    `定時重新載入音樂節點延後：目前有 ${activePlayers} 個伺服器正在播放或暫停歌曲，將於 5 分鐘後重試`
                 )
                 return
             }
 
             try {
-                const count = reloadMusicNodes(client)
+                reloadInProgress = true
+                const count = await music.reloadNodes()
                 nodeReloadPending = false
                 Logger.info(`定時重新載入音樂節點完成：已重新初始化 ${count} 個節點`)
             } catch (error) {
                 Logger.error('定時重新載入音樂節點失敗:', error)
+            } finally {
+                reloadInProgress = false
             }
         }
 
@@ -173,7 +177,7 @@ export default {
             '0 9,21 * * *',
             () => {
                 nodeReloadPending = true
-                attemptNodeReload()
+                return attemptNodeReload()
             },
             { timezone: 'Asia/Taipei' }
         )
@@ -301,7 +305,9 @@ async function endGiveaway(messageId: string, client: PaperClient): Promise<void
 
         const endEmbed = EmbedBuilder.from(message.embeds[0]!)
             .setColor('Green')
-            .setDescription(originalDesc + `\n\n<:person:1265561455529562154> | 得獎者：${winnerMentions}`)
+            .setDescription(
+                originalDesc + `\n\n<:person:1265561455529562154> | 得獎者：${winnerMentions}`
+            )
 
         const endButtons = new ActionRowBuilder<ButtonBuilder>().addComponents(
             new ButtonBuilder()
@@ -332,7 +338,9 @@ async function endGiveaway(messageId: string, client: PaperClient): Promise<void
         await safeDbOperation(() => giveaway.save())
 
         await safeDbOperation(async () => {
-            const existingStats = await GiveawayStats.findOne({ guildId: giveaway.guildId }).maxTimeMS(10000)
+            const existingStats = await GiveawayStats.findOne({
+                guildId: giveaway.guildId
+            }).maxTimeMS(10000)
             const stats = existingStats ?? new GiveawayStats({ guildId: giveaway.guildId })
 
             stats.activeGiveaways = Math.max(0, (stats.activeGiveaways ?? 0) - 1)

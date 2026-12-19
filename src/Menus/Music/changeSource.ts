@@ -1,26 +1,27 @@
+import { authorizeMusic } from '@/Systems/Music/MusicPermissions.js'
 import type { PaperClient } from '@/Structures/classes/PaperClient.js'
 import { cacheGetJson } from '@/libs/utils/redis.js'
-import { validateDJRole } from '@/Systems/Music.js'
 import emojis from '@/libs/emoji/emoji.js'
+import type { MusicTrack } from '@/Systems/Music/types.js'
 import type { MenuType } from '@/typings/component.js'
 import { MessageFlags, type StringSelectMenuInteraction } from 'discord.js'
-import { Track, type Player } from 'moonlink.js'
 
 interface CachedSourceChoices {
     guildId: string
     userId: string
+    playbackKey: string
     currentIdentifier: string
     currentUri: string | null
-    candidates: Array<{ encoded: string; title: string; author: string; duration: number }>
+    candidates: MusicTrack[]
 }
 
 export default {
     id: 'changeSource',
-    async execute(rawInteraction, client: PaperClient, token?: string) {
+    async execute(rawInteraction, client: PaperClient, [token]: string[] = []) {
         const interaction = rawInteraction as StringSelectMenuInteraction
-        if (!(await validateDJRole(interaction, client))) return
         const guild = interaction.guild
-        if (!guild || !client.moonlink || !token) {
+        const music = client.musicManager
+        if (!guild || !music || !token) {
             return interaction.reply({
                 content: `${emojis.warning} | 這個版本選單已失效，請重新操作。`,
                 flags: MessageFlags.Ephemeral
@@ -37,30 +38,12 @@ export default {
             })
         }
 
-        const player = client.moonlink.players.get(guild.id) as Player | undefined
-        const currentTrack = player?.current
-        if (
-            !player ||
-            !currentTrack ||
-            currentTrack.identifier !== cached.currentIdentifier ||
-            currentTrack.uri !== cached.currentUri
-        ) {
-            return interaction.reply({
-                content: `${emojis.warning} | 目前播放的歌曲已經改變，請重新搜尋版本。`,
-                flags: MessageFlags.Ephemeral
-            })
-        }
-
-        const member = await guild.members.fetch(interaction.user.id).catch(() => null)
-        if (!member || member.voice.channelId !== player.voiceChannelId) {
-            return interaction.reply({
-                content: `${emojis.warning} | 請先加入 Paper 所在的語音頻道。`,
-                flags: MessageFlags.Ephemeral
-            })
-        }
-
         const selectedIndex = Number(interaction.values[0])
-        if (!Number.isInteger(selectedIndex) || selectedIndex < 0 || selectedIndex >= cached.candidates.length) {
+        if (
+            !Number.isInteger(selectedIndex) ||
+            selectedIndex < 0 ||
+            selectedIndex >= cached.candidates.length
+        ) {
             return interaction.reply({
                 content: `${emojis.warning} | 無效的歌曲版本，請重新搜尋。`,
                 flags: MessageFlags.Ephemeral
@@ -68,7 +51,7 @@ export default {
         }
 
         const selected = cached.candidates[selectedIndex]
-        if (!selected?.encoded) {
+        if (!selected?.encoded || !selected.identifier || selected.sourceName !== 'youtube') {
             return interaction.reply({
                 content: `${emojis.warning} | 找不到這個歌曲版本，請重新搜尋。`,
                 flags: MessageFlags.Ephemeral
@@ -76,10 +59,32 @@ export default {
         }
 
         await interaction.deferUpdate()
+        const access = await authorizeMusic(interaction, client, 'track')
+        if (!access) return
+        const { player } = access
+        const currentTrack = player?.currentTrack
+        if (
+            !player ||
+            !currentTrack ||
+            !cached.playbackKey ||
+            player.playbackId.description !== cached.playbackKey ||
+            currentTrack.identifier !== cached.currentIdentifier ||
+            currentTrack.uri !== cached.currentUri
+        ) {
+            return interaction.editReply({
+                content: `${emojis.warning} | 目前播放的歌曲已經改變，請重新搜尋版本。`
+            })
+        }
+
         try {
-            const decodedTrack = client.moonlink.decodeTrack(selected.encoded)
-            const track = new Track(decodedTrack, interaction.user.id)
-            await player.play({ track, noReplace: false })
+            if (!(await music.replaceTrack(guild.id, currentTrack, selected))) {
+                await interaction.editReply({
+                    content: `${emojis.warning} | 目前播放的歌曲已經改變，請重新搜尋版本。`,
+                    embeds: [],
+                    components: []
+                })
+                return
+            }
             await interaction.editReply({
                 content: `${emojis.correct} | 已切換版本：**${selected.title}** · ${selected.author}`,
                 embeds: [],

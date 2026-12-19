@@ -1,5 +1,5 @@
 import type { PaperClient } from '@/Structures/classes/PaperClient.js'
-import MusicDB from '@/Structures/Schemas/MusicDB.js'
+import { denial, resolveMusicAccess, type MusicScope } from '@/Systems/Music/MusicPermissions.js'
 import type { FastifyReply, FastifyRequest } from 'fastify'
 import type { GuildMember } from 'discord.js'
 
@@ -46,9 +46,13 @@ export async function authorizeGuildManager(
     return false
 }
 
-
 /** Resolve a Discord member who belongs to the requested guild. */
-export async function getGuildMember(client: PaperClient, request: FastifyRequest, reply: FastifyReply, guildId: string): Promise<GuildMember | null> {
+export async function getGuildMember(
+    client: PaperClient,
+    request: FastifyRequest,
+    reply: FastifyReply,
+    guildId: string
+): Promise<GuildMember | null> {
     if (!/^\d{17,20}$/.test(guildId)) {
         reply.code(400).send({ message: '伺服器 ID 格式無效' })
         return null
@@ -69,7 +73,7 @@ export async function getGuildMember(client: PaperClient, request: FastifyReques
         return null
     }
     try {
-        return guild.members.cache.get(userId) ?? await guild.members.fetch(userId)
+        return guild.members.cache.get(userId) ?? (await guild.members.fetch(userId))
     } catch {
         reply.code(403).send({ message: '你必須是此 Discord 伺服器的成員才能使用 Dashboard' })
         return null
@@ -77,50 +81,34 @@ export async function getGuildMember(client: PaperClient, request: FastifyReques
 }
 
 /** Read-only guild access is available to every member of the guild. */
-export async function authorizeGuildMember(client: PaperClient, request: FastifyRequest, reply: FastifyReply, guildId: string): Promise<boolean> {
+export async function authorizeGuildMember(
+    client: PaperClient,
+    request: FastifyRequest,
+    reply: FastifyReply,
+    guildId: string
+): Promise<boolean> {
     return (await getGuildMember(client, request, reply, guildId)) !== null
 }
 
-/** Check whether a guild member has the role ID configured in the music database. */
-export async function hasGuildDJRole(client: PaperClient, guildId: string, userId: string): Promise<boolean> {
-    const guild = client.guilds.cache.get(guildId)
-    if (!guild) return false
-
-    try {
-        const [member, settings] = await Promise.all([
-            guild.members.cache.get(userId) ?? guild.members.fetch(userId),
-            MusicDB.findOne({ GuildID: guildId })
-        ])
-        if (settings?.DJModeEnabled === false) return true
-        const player = client.moonlink?.players.get(guildId)
-        if (player?.current?.requester?.id === userId) return true
-        return Boolean(settings?.DJRoleID && member.roles.cache.has(settings.DJRoleID))
-    } catch {
-        return false
-    }
-}
-
-/** Mutating music actions require the configured DJ role, including for administrators. */
-export async function authorizeDJ(client: PaperClient, request: FastifyRequest, reply: FastifyReply, guildId: string): Promise<boolean> {
+export async function authorizeMusicRequest(
+    client: PaperClient,
+    request: FastifyRequest,
+    reply: FastifyReply,
+    guildId: string,
+    scope: Exclude<MusicScope, 'volume'>,
+    options: { expectedChannel?: string } = {}
+) {
     const member = await getGuildMember(client, request, reply, guildId)
-    if (!member) return false
-
-    const settings = await MusicDB.findOne({ GuildID: guildId }).catch(() => null)
-    if (settings?.DJModeEnabled === false) return true
-
-    // The requester of the currently playing track may control their own song.
-    const player = client.moonlink?.players.get(guildId)
-    if (player?.current?.requester?.id === member.id) return true
-
-    const roleId = settings?.DJRoleID
-
-    if (!roleId) {
-        reply.code(403).send({ message: '此伺服器尚未設定 DJ 身份組，請管理員使用 /music dj create 或 /music dj bind 設定' })
-        return false
+    if (!member) return null
+    const { expectedChannel } = options
+    const access = await resolveMusicAccess(client, member, scope)
+    const message =
+        expectedChannel && access.channelId !== expectedChannel
+            ? '語音頻道已變更，請重新操作。'
+            : denial(access, scope)
+    if (message) {
+        reply.code(403).send({ message })
+        return null
     }
-
-    if (member.roles.cache.has(roleId)) return true
-
-    reply.code(403).send({ message: '需要具備此伺服器設定的 DJ 身份組才能控制音樂' })
-    return false
+    return access
 }

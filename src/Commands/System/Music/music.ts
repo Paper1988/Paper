@@ -2,7 +2,7 @@ import { PaperClient } from '@/Structures/classes/PaperClient.js'
 import { cacheGetJson, cacheSetJsonWithTTL } from '@/libs/utils/redis.js'
 import { randomUUID } from 'crypto'
 import { AutocompleteInteraction, SlashCommandBuilder } from 'discord.js'
-import type { SearchResult, Track } from 'moonlink.js'
+import type { MusicSearchResult, MusicTrack } from '@/Systems/Music/types.js'
 
 const CACHE_DURATION = 60 * 1000
 
@@ -76,12 +76,12 @@ export default {
                         .setName('percent')
                         .setNameLocalization('zh-TW', '百分比')
                         .setNameLocalization('ja', 'パーセント')
-                        .setDescription('Please provide the volume size (1~200) [default is 50]')
-                        .setDescriptionLocalization('zh-TW', '請提供音量大小 (1~200) [預設為50]')
-                        .setDescriptionLocalization('ja', '音量サイズ (1~200) [デフォルトは50]')
+                        .setDescription('Please provide the volume size (0~100) [default is 50]')
+                        .setDescriptionLocalization('zh-TW', '請提供音量大小 (0~100) [預設為50]')
+                        .setDescriptionLocalization('ja', '音量サイズ (0~100) [デフォルトは50]')
                         .setRequired(true)
                         .setMinValue(0)
-                        .setMaxValue(200)
+                        .setMaxValue(100)
                 )
         )
         .addSubcommand((sub) =>
@@ -175,20 +175,70 @@ export default {
                 .setDescriptionLocalization('ja', 'このサーバーのDJロールを設定します')
                 .addSubcommand((sub) =>
                     sub
+                        .setName('permission')
+                        .setDescription('Choose who gets player control when no DJ is in voice')
+                        .setDescriptionLocalization(
+                            'zh-TW',
+                            '設定語音頻道中沒有 DJ 時，誰可以控制播放器'
+                        )
+                        .setDescriptionLocalization(
+                            'ja',
+                            'ボイスチャンネルにDJがいない時にプレイヤーを操作できる人を設定'
+                        )
+                        .addStringOption((option) =>
+                            option
+                                .setName('mode')
+                                .setRequired(true)
+                                .setDescription('Player control while the DJ is away')
+                                .setDescriptionLocalization('zh-TW', 'DJ 不在時的播放器控制權')
+                                .setDescriptionLocalization('ja', 'DJ不在時のプレイヤー操作権限')
+                                .addChoices(
+                                    {
+                                        value: 'strict',
+                                        name: 'Strict — only DJs',
+                                        name_localizations: {
+                                            'zh-TW': '嚴格 — 僅限 DJ',
+                                            ja: '厳格 — DJのみ'
+                                        }
+                                    },
+                                    {
+                                        value: 'requester',
+                                        name: 'Requester — the current track requester (default)',
+                                        name_localizations: {
+                                            'zh-TW': '點歌者 — 目前歌曲的點歌者（預設）',
+                                            ja: 'リクエスト者 — 現在の曲をリクエストした人（既定）'
+                                        }
+                                    },
+                                    {
+                                        value: 'everyone',
+                                        name: 'Everyone — all members in the same voice channel',
+                                        name_localizations: {
+                                            'zh-TW': '所有人 — 同語音頻道的成員',
+                                            ja: '全員 — 同じボイスチャンネルのメンバー'
+                                        }
+                                    }
+                                )
+                        )
+                )
+                .addSubcommand((sub) =>
+                    sub
                         .setName('mode')
                         .setNameLocalization('zh-TW', '模式')
                         .setNameLocalization('ja', 'モード')
-                        .setDescription('Enable or disable DJ-only music controls for this server')
+                        .setDescription('Enable or disable DJ music controls for this server')
                         .setDescriptionLocalization('zh-TW', '設定此伺服器是否啟用 DJ 權限限制')
-                        .setDescriptionLocalization('ja', 'このサーバーでDJ限定の音楽操作を有効にするか設定します')
+                        .setDescriptionLocalization(
+                            'ja',
+                            'このサーバーでDJ権限の音楽操作を有効にするか設定します'
+                        )
                         .addBooleanOption((option) =>
                             option
                                 .setName('enabled')
                                 .setNameLocalization('zh-TW', '啟用')
                                 .setNameLocalization('ja', '有効')
-                                .setDescription('Whether DJ-only controls are enabled')
-                                .setDescriptionLocalization('zh-TW', '開啟後只有 DJ 身分組成員能控制音樂')
-                                .setDescriptionLocalization('ja', '有効にするとDJロールを持つメンバーのみ音楽を操作できます')
+                                .setDescription('Whether DJ controls are enabled')
+                                .setDescriptionLocalization('zh-TW', '是否啟用 DJ 權限限制')
+                                .setDescriptionLocalization('ja', 'DJ権限制限を有効にしますか')
                                 .setRequired(true)
                         )
                 )
@@ -244,7 +294,7 @@ export default {
     async autocomplete(interaction: AutocompleteInteraction, client: PaperClient) {
         const value = interaction.options.getFocused().toString().trim()
 
-        if (!client.moonlink) return await interaction.respond([])
+        if (!client.musicManager) return await interaction.respond([])
 
         try {
             if (!value) {
@@ -290,10 +340,10 @@ export default {
                         trendingQuery = 'popular music trending'
                 }
 
-                const trendingResults = (await client.moonlink.search({
+                const trendingResults = (await client.musicManager.search({
                     query: trendingQuery,
-                    requester: interaction.user.id
-                })) as SearchResult
+                    requesterId: interaction.user.id
+                })) as MusicSearchResult
 
                 if (!trendingResults.tracks.length) {
                     return await interaction.respond([])
@@ -375,9 +425,9 @@ export default {
                 return await interaction.respond(filtered)
             }
 
-            const results = await client.moonlink.search({
+            const results = await client.musicManager.search({
                 query: searchTerm,
-                requester: interaction.user.id
+                requesterId: interaction.user.id
             })
 
             if (!results.tracks.length) {
@@ -390,7 +440,7 @@ export default {
             }
 
             const choices = await Promise.all(
-                results.tracks.slice(0, 25).map(async (track: Track) => {
+                results.tracks.slice(0, 25).map(async (track: MusicTrack) => {
                     const token = 'tk_' + randomUUID().replace(/-/g, '').slice(0, 12)
 
                     await cacheSetJsonWithTTL(

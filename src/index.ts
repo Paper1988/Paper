@@ -1,3 +1,4 @@
+import { cronJob } from '@/jobs/index.js'
 import { Logger } from '@/libs/utils/logger.js'
 import { PaperClient } from '@/Structures/classes/PaperClient.js'
 import * as Sentry from '@sentry/node'
@@ -52,9 +53,8 @@ try {
     process.exit(1)
 }
 
-import { cronJob } from '@/jobs/index.js'
 try {
-    cronJob.startJobs()
+    cronJob.startJobs(client)
     Logger.info('已啟動排程')
 } catch (error) {
     Logger.error('無法啟動排程', error)
@@ -71,6 +71,7 @@ const shutdown = async (signal: NodeJS.Signals): Promise<void> => {
 
     try {
         await client.stopApiServer()
+        await client.musicManager?.destroy()
         await client.destroy()
         await mongoose.disconnect()
         Logger.info('Paper 已安全關閉')
