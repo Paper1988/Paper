@@ -13,7 +13,7 @@ Paper has no tagged releases. Only the latest commit on the `main` branch receiv
 
 Please do not report security issues through public issues, pull requests, or discussions.
 
-Use GitHub's private vulnerability reporting: open the **Security** tab of this repository and click **Report a vulnerability**. If that is unavailable, email ericliu8888824@gmail.com.
+Use GitHub's private vulnerability reporting: open the **Security** tab of this repository and click **Report a vulnerability**. If that is unavailable, email support@paperdesu.tech.
 
 Please include:
 
