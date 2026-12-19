@@ -1,4 +1,5 @@
 import type {
+    TrackLyrics,
     MusicDiagnostics,
     MusicLoopMode,
     MusicPlayerOptions,
@@ -23,6 +24,7 @@ export interface MusicAdapter {
     search(query: MusicSearchQuery): Promise<MusicSearchResult>
 
     isCurrent(player: MusicPlayerSnapshot): boolean
+    loadLyrics(guildId: string, encoded: string): Promise<TrackLyrics | null>
     getPlayer(guildId: string): Promise<MusicPlayerSnapshot | null>
     createPlayer(options: MusicPlayerOptions): Promise<void>
     destroyPlayer(guildId: string, reason?: string): Promise<void>

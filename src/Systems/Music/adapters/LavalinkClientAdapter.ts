@@ -10,6 +10,7 @@ import {
 } from 'lavalink-client'
 import type { MusicAdapter, MusicAdapterEvents } from '../MusicAdapter.js'
 import type {
+    TrackLyrics,
     MusicDiagnostics,
     MusicLoopMode,
     MusicPlayerOptions,
@@ -232,6 +233,47 @@ export class LavalinkClientAdapter implements MusicAdapter {
                 tracks: [],
                 error: error instanceof Error ? error : new Error(String(error))
             }
+        }
+    }
+
+    async loadLyrics(guildId: string, encoded: string): Promise<TrackLyrics | null> {
+        const node = this.manager.getPlayer(guildId)?.node
+        if (!node || !encoded) return null
+
+        const query = new URLSearchParams({ encodedTrack: encoded, type: 'lyrics' })
+        const { response } = await node.rawRequest(`/loadlyrics?${query}`, (options) => {
+            options.signal = AbortSignal.timeout(10000)
+        })
+        if (response.status === 204) return null
+        if (!response.ok) throw new Error(`NodeLink lyrics HTTP ${response.status}`)
+        const result = await response.json()
+        if (result?.loadType === 'empty') return null
+        if (result?.loadType !== 'lyrics' || !Array.isArray(result.data?.lines)) {
+            throw new Error('Invalid NodeLink lyrics response')
+        }
+        const lines = (result.data.lines as unknown[]).flatMap((line) => {
+            if (
+                !line ||
+                typeof line !== 'object' ||
+                !('text' in line) ||
+                typeof line.text !== 'string'
+            )
+                return []
+            const time = 'time' in line && typeof line.time === 'number' ? line.time : NaN
+            return [{ text: line.text, time }]
+        })
+        const text = lines
+            .map((line) => line.text)
+            .join('\n')
+            .trim()
+        if (!text) return null
+        const timed = lines.filter((line) => Number.isFinite(line.time) && line.time >= 0)
+        return {
+            text,
+            lines:
+                result.data.synced && timed.length
+                    ? timed.sort((a, b) => a.time - b.time)
+                    : undefined
         }
     }
 

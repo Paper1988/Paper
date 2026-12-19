@@ -1,3 +1,6 @@
+export type TimedLine = { time: number; text: string }
+export type TrackLyrics = { text: string; lines?: TimedLine[] }
+
 export type MusicLoopMode = 'off' | 'track' | 'queue'
 
 /**

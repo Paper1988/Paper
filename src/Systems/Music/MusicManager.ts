@@ -51,6 +51,10 @@ export class MusicManager {
         return this.adapter.isCurrent(player)
     }
 
+    loadLyrics(guildId: string, encoded: string) {
+        return this.adapter.loadLyrics(guildId, encoded)
+    }
+
     getPlayer(guildId: string): Promise<MusicPlayerSnapshot | null> {
         return this.adapter.getPlayer(guildId)
     }

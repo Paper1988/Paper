@@ -3,8 +3,7 @@ import { changeVolume } from '@/Systems/Music/MusicVolume.js'
 import type { MusicPlayerSnapshot } from '@/Systems/Music/types.js'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { ChannelType } from 'discord.js'
-import Genius from 'genius-lyrics-axios'
-import { cleanGeniusLyrics } from '@/libs/utils/cleanGeniusLyrics.js'
+import { searchLyrics } from '@/libs/utils/searchLyrics.js'
 import { MusicRepository } from '@/Systems/Music/MusicRepository.js'
 import { authorizeMusicRequest, authorizeGuildMember, getGuildMember } from '../authorization.js'
 import type { RateLimit } from '../rateLimit.js'
@@ -16,7 +15,7 @@ export function registerMusicRoutes(
 ) {
     const lyricsSearchCache = new Map<
         string,
-        { expiresAt: number; songs: Awaited<ReturnType<Genius.Client['songs']['search']>> }
+        { expiresAt: number; songs: Awaited<ReturnType<typeof searchLyrics>> }
     >()
     const playingGuildCache = new Map<string, { expiresAt: number; guildIds: string[] }>()
     const playingGuildRequests = new Map<string, Promise<string[]>>()
@@ -532,34 +531,30 @@ export function registerMusicRoutes(
             }
 
             try {
-                // Keep one stable Genius result set per currently playing track.
-                // Re-running search for every selection can reorder results and make
-                // the same index point to a different song.
-                const cacheKey = `${guildId}:${track.uri}`
-                const now = Date.now()
-                let cached = lyricsSearchCache.get(cacheKey)
-                if (!cached || cached.expiresAt <= now) {
-                    const genius = new Genius.Client()
-                    const searchQuery = [track.title, track.author].filter(Boolean).join(' ')
-                    const songs = (await genius.songs.search(searchQuery)).slice(0, 6)
-                    cached = { expiresAt: now + 10 * 60 * 1000, songs }
-                    lyricsSearchCache.set(cacheKey, cached)
-
-                    // Bound memory usage for long-running bot processes.
-                    if (lyricsSearchCache.size > 100) {
-                        const oldestKey = lyricsSearchCache.keys().next().value
-                        if (oldestKey) lyricsSearchCache.delete(oldestKey)
+                const cacheKey = JSON.stringify([guildId, track.uri, track.title, track.author])
+                const cached = lyricsSearchCache.get(cacheKey)
+                let songs = cached && cached.expiresAt > Date.now() ? cached.songs : undefined
+                if (!songs) {
+                    songs = await searchLyrics(
+                        track.title,
+                        track.author,
+                        async () => client.musicManager?.loadLyrics(guildId, track.encoded) ?? null
+                    )
+                    if (songs.length) {
+                        lyricsSearchCache.set(cacheKey, { expiresAt: Date.now() + 600000, songs })
+                        if (lyricsSearchCache.size > 100) {
+                            const oldestKey = lyricsSearchCache.keys().next().value
+                            if (oldestKey) lyricsSearchCache.delete(oldestKey)
+                        }
                     }
                 }
-
-                const songs = cached.songs
                 const candidates = songs.map((song, index) => ({
                     index,
                     title: song.title,
                     artist: song.artist?.name ?? track.author,
                     url: song.url
                 }))
-                // Prefer the Genius URL as the stable candidate identity.
+                // Prefer the provider URL as the stable candidate identity.
                 // Search result positions can change, but a candidate URL identifies
                 // the exact song selected by the user.
                 const selectedIndex = requestedUrl
@@ -568,16 +563,17 @@ export function registerMusicRoutes(
                 const song = selectedIndex >= 0 ? songs[selectedIndex] : undefined
                 if (!song) return reply.code(404).send({ message: '找不到這首歌的歌詞' })
 
-                const lyrics = cleanGeniusLyrics(await song.lyrics())
+                const lyrics = await song.lyrics()
                 if (!lyrics?.trim()) return reply.code(404).send({ message: '找不到這首歌的歌詞' })
 
                 return reply.send({
                     title: song.title,
                     author: song.artist?.name || track.author,
                     url: song.url,
+                    lines: song.lines?.filter((line) => line.text.trim()).slice(0, 1500),
                     lyrics: lyrics.slice(0, 20000),
                     truncated: lyrics.length > 20000,
-                    source: 'Genius',
+                    source: song.source,
                     candidates,
                     selectedIndex
                 })
