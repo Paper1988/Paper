@@ -3,6 +3,8 @@ export interface MusicSession {
     playerId?: symbol
     playbackId?: symbol
     controllerMessageId?: string
+    completeController?: () => Promise<void>
+    ended?: boolean
     nextControllerRefresh?: number
     lyricsMessageId?: string
     progressUpdater?: NodeJS.Timeout
@@ -24,11 +26,16 @@ export class MusicSessionManager {
     // Invalidate work synchronously, even while a Discord request is still pending.
     begin(guildId: string, playerId: symbol, playbackId?: symbol): MusicSession {
         const previous = this.peek(guildId)
+        // A continuous playlist reuses its panel. Only retire it on a real teardown.
+        const reuse = previous?.playerId === playerId
+        const complete = previous?.completeController
+        if (previous && reuse) previous.completeController = undefined
         this.cleanup(guildId)
         const session = this.get(guildId)
         session.playerId = playerId
         session.playbackId = playbackId
-        if (previous?.playerId === playerId) {
+        if (reuse) {
+            session.completeController = complete
             session.controllerMessageId = previous.controllerMessageId
             session.lyricsMessageId = previous.lyricsMessageId
         }
@@ -72,7 +79,9 @@ export class MusicSessionManager {
     }
 
     setControllerMessageId(guildId: string, messageId?: string): void {
-        this.get(guildId).controllerMessageId = messageId
+        const session = this.get(guildId)
+        if (session.controllerMessageId !== messageId) session.completeController = undefined
+        session.controllerMessageId = messageId
     }
 
     setProgressUpdater(guildId: string, timer: NodeJS.Timeout): void {
@@ -103,6 +112,20 @@ export class MusicSessionManager {
         session.queueEndTimeout = undefined
     }
 
+    // Called inside the guild queue. A concurrent teardown may already have
+    // scheduled another check, so release the edit only after Discord confirms it.
+    async finishController(session: MusicSession): Promise<void> {
+        if (this.peek(session.guildId) === session) this.clearProgressUpdater(session.guildId)
+        session.ended = true
+        await session.completeController?.()
+        session.completeController = undefined
+        session.controllerMessageId = undefined
+    }
+
+    async drain(): Promise<void> {
+        await Promise.all(this.pending.values())
+    }
+
     cleanupAll(): void {
         for (const guildId of this.sessions.keys()) this.cleanup(guildId)
     }
@@ -110,7 +133,11 @@ export class MusicSessionManager {
     cleanup(guildId: string): void {
         this.clearProgressUpdater(guildId)
         this.clearQueueEndTimeout(guildId)
+        const session = this.peek(guildId)
         this.sessions.delete(guildId)
+        if (session?.completeController) {
+            void this.serialize(guildId, () => this.finishController(session))
+        }
     }
 }
 

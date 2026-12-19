@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { mock } from 'node:test'
-import { Client } from 'discord.js'
+import { Client, type MessageEditOptions } from 'discord.js'
 import type { LavalinkManager, Player, Track } from 'lavalink-client'
 import type { PaperClient } from '../Structures/classes/PaperClient.js'
 import { registerMusicEvents } from '../Systems/MusicEvents.js'
@@ -33,9 +33,11 @@ function fixture() {
     registerMusicEvents(client)
 
     const effects: string[] = []
+    const edits: MessageEditOptions[] = []
     const message = {
         id: 'controller',
-        edit: async () => {
+        edit: async (status?: MessageEditOptions) => {
+            if (status) edits.push(status)
             effects.push('edit')
             return message
         },
@@ -117,6 +119,7 @@ function fixture() {
         message,
         channel,
         effects,
+        edits,
         drain
     }
 }
@@ -133,10 +136,145 @@ describe('Music lifecycle ordering', () => {
         })
         f = fixture()
     })
-    afterEach(() => {
+    afterEach(async () => {
         MusicRepository.fetchGuildSettings = settings
+        f.message.edit = async () => f.message
         f.sessions.cleanupAll()
+        await f.sessions.drain()
         mock.timers.reset()
+    })
+
+    function assertCompleted() {
+        assert.equal(f.edits.length, 1)
+        assert.deepEqual(f.edits[0]?.components, [])
+        const embed = JSON.parse(JSON.stringify(f.edits[0]?.embeds?.[0]))
+        assert.equal(embed.color, 0xa3a3a3)
+        assert.equal(embed.footer.text, '播放已結束')
+        assert.match(embed.description, /Song/)
+        assert.equal(f.sessions.peek('g')?.progressUpdater, undefined)
+        assert.equal(f.sessions.getControllerMessageId('g'), undefined)
+    }
+
+    it('completes a paused player once on direct destroy, even with an evicted message', async () => {
+        const player = f.create()
+        f.start(player)
+        await f.drain()
+        player.paused = true
+        f.channel.messages.cache.clear()
+        const fetch = mock.method(f.channel.messages, 'fetch')
+        await f.music.destroyPlayer('g')
+        f.manager.emit('playerDestroy', player, 'late')
+        await f.drain()
+        assert.equal(fetch.mock.callCount(), 1)
+        assertCompleted()
+    })
+
+    it('uses the displayed song when queueEnd has no track and coalesces duplicate events', async () => {
+        const player = f.create()
+        f.start(player)
+        await f.drain()
+        player.queue.current = null
+        player.playing = false
+        f.manager.emit('queueEnd', player, null as never, {} as never)
+        f.end(player)
+        await f.drain()
+        assertCompleted()
+        assert.ok(f.sessions.peek('g')?.queueEndTimeout)
+    })
+
+    it('completes after stop even if the node never emits an end event', async () => {
+        const player = f.create()
+        f.start(player)
+        await f.drain()
+        player.stopPlaying = async () => player
+        await f.music.stop('g')
+        await f.drain()
+        await MusicController.updatePlayerStatus({ guildId: 'g' }, f.client)
+        assertCompleted()
+        f.end(player)
+        await f.drain()
+        assertCompleted()
+    })
+
+    it('completes when Discord disconnects the player without a queue event', async () => {
+        const player = f.create()
+        f.start(player)
+        await f.drain()
+        f.manager.players.delete('g')
+        f.manager.emit('playerDestroy', player, 'disconnect')
+        await f.drain()
+        assertCompleted()
+    })
+
+    it('handles a raw disconnect without waiting for playerDestroy', async () => {
+        const player = f.create()
+        f.start(player)
+        await f.drain()
+        f.manager.emit('playerDisconnect', player, 'voice')
+        await f.drain()
+        assertCompleted()
+    })
+
+    it('completes a controller sent while the player was being destroyed', async () => {
+        const entered = gate()
+        const release = gate()
+        f.channel.send = async () => {
+            entered.release()
+            await release.waiting
+            return f.message
+        }
+        f.start(f.create())
+        await entered.waiting
+        await f.music.destroyPlayer('g')
+        release.release()
+        await f.drain()
+        assertCompleted()
+    })
+
+    it('completes a failed last track even if the provider retains the stopped track', async () => {
+        const player = f.create()
+        f.start(player)
+        await f.drain()
+        player.playing = false
+        f.manager.emit('trackEnd', player, f.track, { reason: 'loadFailed' } as never)
+        await f.drain()
+        assertCompleted()
+    })
+
+    it('recovers a lost queueEnd on the progress tick but leaves paused tracks alone', async () => {
+        const player = f.create()
+        f.start(player)
+        await f.drain()
+        player.playing = false
+        player.paused = true
+        mock.timers.tick(10000)
+        await f.drain()
+        assert.equal(f.edits.length, 0)
+        player.paused = false
+        player.queue.current = null
+        mock.timers.tick(10000)
+        await f.drain()
+        assertCompleted()
+    })
+
+    it('waits for the final edit before graceful shutdown returns', async () => {
+        f.start(f.create())
+        await f.drain()
+        mock.method(f.manager.nodeManager, 'disconnectAll', async () => {})
+        await f.music.destroy()
+        assertCompleted()
+    })
+
+    it('does not replace a deleted controller during teardown', async () => {
+        f.start(f.create())
+        await f.drain()
+        f.message.edit = async () => {
+            throw { code: 10008 }
+        }
+        await f.music.destroyPlayer('g')
+        await f.drain()
+        assert.equal(f.effects.filter((e) => e === 'send').length, 1)
+        assert.equal(f.sessions.peek('g'), undefined)
     })
 
     it('fetches an evicted controller, then uses the cached message without extra sends', async () => {
@@ -239,7 +377,7 @@ describe('Music lifecycle ordering', () => {
             return f.message
         }
         const player = (await f.music.getPlayer('g'))!
-        const stopping = MusicController.destroyWithStatus(player, f.client)
+        const stopping = f.music.destroyPlayer(player.guildId)
         await entered.waiting
         assert.ok(f.effects.includes('destroy'))
         assert.equal(await f.music.getPlayer('g'), null)
@@ -398,7 +536,8 @@ describe('Music lifecycle ordering', () => {
         read.release()
         await f.drain()
         assert.equal(f.sessions.peek('g'), undefined)
-        assert.ok(!f.effects.includes('edit'))
+        // Only the final edit runs, never the stale progress edit.
+        assertCompleted()
     })
 
     it('recovers from a rejected controller send without poisoning the guild queue', async () => {

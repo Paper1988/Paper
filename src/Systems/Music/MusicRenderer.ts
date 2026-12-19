@@ -122,7 +122,7 @@ export class MusicRenderer {
         const isLive = track.isStream || !songDuration
 
         const getProgressDisplay = () => {
-            if (isLive) return '🔴 直播中'
+            if (isLive) return completed ? '播放已結束' : '🔴 直播中'
             return `\`${MusicUtils.millisToDuration(currentPosition)}\` - \`${MusicUtils.millisToDuration(songDuration)}\``
         }
 
@@ -157,7 +157,7 @@ export class MusicRenderer {
                 : null
         const barLength = track.sourceName === 'spotify' ? 21 : PROGRESS_BAR_LENGTH
         const progressBar = isLive
-            ? `🔴 直播中`
+            ? getProgressDisplay()
             : MusicUtils.generateProgressBar(currentPosition, songDuration, barLength)
 
         const voiceChannel = client.channels.cache.get(player.voiceChannelId) as
@@ -228,7 +228,9 @@ export class MusicRenderer {
                     )
                     .setTimestamp()
                     .setFooter({
-                        text: `在 ${voiceChannel?.name ?? '未知頻道'} 中播放`
+                        text: completed
+                            ? '播放已結束'
+                            : `在 ${voiceChannel?.name ?? '未知頻道'} 中播放`
                     })
             ],
             components: completed ? [] : MusicRenderer.buildButtons(player)

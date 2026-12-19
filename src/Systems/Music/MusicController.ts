@@ -60,15 +60,23 @@ export class MusicController {
                     const latest = await music.getPlayer(guildId)
                     if (
                         sessions.peek(guildId) !== session ||
-                        session.progressUpdater !== interval ||
-                        !latest?.playing ||
-                        latest.paused ||
-                        !music.isCurrent(player) ||
-                        latest.playbackId !== player.playbackId
+                        session.progressUpdater !== interval
                     ) {
                         return
                     }
-                    await MusicController.renderStatus(latest, client)
+                    // A missing end event must not leave an active controller forever.
+                    if (!latest) {
+                        sessions.cleanup(guildId)
+                        return
+                    }
+                    if (latest.playbackId !== player.playbackId || latest.paused) return
+                    if (!latest.playing && !latest.queue.length && music.isCurrent(latest)) {
+                        await sessions.finishController(session)
+                        return
+                    }
+                    if (latest.playing && music.isCurrent(player)) {
+                        await MusicController.renderStatus(latest, client)
+                    }
                 })
                 .then(() => {
                     updating = false
@@ -151,7 +159,7 @@ export class MusicController {
         const { guildId, textChannelId } = player
         const session = client.musicSessions.peek(guildId)
         const music = client.musicManager
-        if (!session || !music || !track || !textChannelId) return
+        if (!session || session.ended || !music || !track || !textChannelId) return
         const id = session.controllerMessageId
         const current = () =>
             client.musicSessions.peek(guildId) === session &&
@@ -160,6 +168,27 @@ export class MusicController {
         if (!current()) return
         const channel = client.channels.cache.get(textChannelId) as TextChannel | undefined
         if (!channel?.isTextBased() || !('send' in channel)) return
+        // Retain the panel target even after Lavalink drops its track or player.
+        // The original channel and message ID survive cache eviction and reconnects.
+        const remember = (messageId: string) => {
+            const complete = async () => {
+                const ownsMessage = () => {
+                    const active = client.musicSessions.peek(guildId)
+                    return (
+                        active?.controllerMessageId !== messageId ||
+                        active.completeController === complete
+                    )
+                }
+                if (!ownsMessage()) return
+                await MusicController.editExisting(
+                    channel,
+                    messageId,
+                    ownsMessage,
+                    MusicRenderer.buildPlayerStatus(player, client, track, true)
+                )
+            }
+            session.completeController = complete
+        }
         const status = MusicRenderer.buildPlayerStatus(player, client, track, completed)
         if (id) {
             try {
@@ -170,7 +199,11 @@ export class MusicController {
                     MusicController.clearPlayer(player, client)
                     return
                 }
-                if (result !== 'deleted') return
+                if (result !== 'deleted') {
+                    remember(id)
+                    return
+                }
+                session.completeController = undefined
             } catch (error) {
                 // Suppress background ticks during an outage. Explicit interactions can recover now.
                 if (current()) session.nextControllerRefresh = Date.now() + 60_000
@@ -187,35 +220,17 @@ export class MusicController {
             throw error
         })
         if (!current()) {
-            await sent.delete().catch(() => {})
+            // Discord may accept a send after the player has already gone away.
+            const active = client.musicSessions.peek(guildId)
+            if (!active || active === session) {
+                await sent.edit(MusicRenderer.buildPlayerStatus(player, client, track, true))
+            } else {
+                await sent.delete().catch(() => {})
+            }
             return
         }
         session.controllerMessageId = sent.id
-    }
-
-    // Destroy immediately after authorization. A failed or slow Discord edit must
-    // neither delay the stop nor clear a replacement session's controller.
-    static async destroyWithStatus(player: MusicPlayerSnapshot, client: PaperClient) {
-        const { guildId, textChannelId, currentTrack } = player
-        const sessions = client.musicSessions
-        const session = sessions.peek(guildId)
-        const id =
-            session?.playbackId === player.playbackId ? session.controllerMessageId : undefined
-        await client.musicManager!.destroyPlayer(guildId)
-        if (!id || !currentTrack) return
-        await sessions.serialize(guildId, async () => {
-            const current = () => !sessions.peek(guildId)
-            if (!current()) return
-            const channel = client.channels.cache.get(textChannelId) as TextChannel | undefined
-            if (channel) {
-                await MusicController.editExisting(
-                    channel,
-                    id,
-                    current,
-                    MusicRenderer.buildPlayerStatus(player, client, currentTrack, true)
-                )
-            }
-        })
+        remember(sent.id)
     }
 
     // ==================== Validation ====================

@@ -1,5 +1,5 @@
 import type { MusicAdapter, MusicAdapterEvents } from '@/Systems/Music/MusicAdapter.js'
-import type { MusicSessionManager } from '@/Systems/Music/MusicSessionManager.js'
+import type { MusicSession, MusicSessionManager } from '@/Systems/Music/MusicSessionManager.js'
 import type {
     MusicDiagnostics,
     MusicLoopMode,
@@ -40,6 +40,7 @@ export class MusicManager {
             await this.adapter.destroy()
         } finally {
             this.sessions.cleanupAll()
+            await this.sessions.drain()
         }
     }
 
@@ -122,8 +123,10 @@ export class MusicManager {
         return this.adapter.resume(guildId)
     }
 
-    stop(guildId: string): Promise<void> {
-        return this.adapter.stop(guildId)
+    async stop(guildId: string): Promise<void> {
+        const session = this.sessions.peek(guildId)
+        await this.adapter.stop(guildId)
+        if (session) this.finishIfUnchanged(session)
     }
 
     skip(guildId: string, position?: number): Promise<void> {
@@ -134,8 +137,19 @@ export class MusicManager {
         return this.adapter.clearQueue(guildId)
     }
 
-    disconnect(guildId: string): Promise<void> {
-        return this.adapter.disconnect(guildId)
+    private finishIfUnchanged(session: MusicSession): void {
+        const { guildId } = session
+        void this.sessions.serialize(guildId, async () => {
+            if (this.sessions.peek(guildId) === session) {
+                await this.sessions.finishController(session)
+            }
+        })
+    }
+
+    async disconnect(guildId: string): Promise<void> {
+        const session = this.sessions.peek(guildId)
+        await this.adapter.disconnect(guildId)
+        if (session) this.finishIfUnchanged(session)
     }
 
     previous(guildId: string, index?: number): Promise<void> {

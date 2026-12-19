@@ -22,7 +22,6 @@ export default {
                 .then(deleteMessageAfter)
         }
 
-        // The track/queue end handler completes the controller after the stop.
         if (!music.isCurrent(player)) {
             return interaction.editReply({
                 content: `${emojis.warning} | 播放狀態已變更，請重新操作。`

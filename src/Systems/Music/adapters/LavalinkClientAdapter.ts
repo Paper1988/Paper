@@ -257,8 +257,9 @@ export class LavalinkClientAdapter implements MusicAdapter {
                 typeof line !== 'object' ||
                 !('text' in line) ||
                 typeof line.text !== 'string'
-            )
+            ) {
                 return []
+            }
             const time = 'time' in line && typeof line.time === 'number' ? line.time : NaN
             return [{ text: line.text, time }]
         })
@@ -580,8 +581,9 @@ export class LavalinkClientAdapter implements MusicAdapter {
                 !track ||
                 player.queue.current !== track ||
                 manager.getPlayer(player.guildId) !== player
-            )
+            ) {
                 return
+            }
             if (payload?.track?.encoded && payload.track.encoded !== track.encoded) return
             // Loops can reuse the exact same provider track object.
             const identity = this.identity(player)
@@ -647,6 +649,9 @@ export class LavalinkClientAdapter implements MusicAdapter {
         manager.on('playerResumed', (player) =>
             this.emit('playerResume', { guildId: player.guildId })
         )
+        manager.on('playerDisconnect', (player) => {
+            this.emit('autoLeave', { guildId: player.guildId, ...this.identity(player) })
+        })
         manager.on('playerDestroy', (player, reason) =>
             this.emit('playerDestroy', {
                 playerId: this.identity(player).playerId,

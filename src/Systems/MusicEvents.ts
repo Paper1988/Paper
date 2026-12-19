@@ -2,7 +2,7 @@ import { deleteMessageAfter } from '@/libs/utils/messageUtils.js'
 import type { PaperClient } from '@/Structures/classes/PaperClient.js'
 import { MusicController } from '@/Systems/Music/MusicController.js'
 import { MusicRepository } from '@/Systems/Music/MusicRepository.js'
-import type { MusicPlayerSnapshot, MusicTrack } from './Music/types.js'
+import type { MusicPlayerSnapshot } from './Music/types.js'
 import { MusicUtils } from '@/Systems/Music/MusicUtils.js'
 import emojis from '@/libs/emoji/emoji.js'
 import { Logger } from '@/libs/utils/logger.js'
@@ -83,7 +83,7 @@ export function registerMusicEvents(client: PaperClient): void {
 
     // Lavalink may already have advanced to another track (including a repeat)
     // when trackEnd arrives. Only an idle player can complete the controller.
-    const finish = (player: MusicPlayerSnapshot, track?: MusicTrack) => {
+    const finish = (player: MusicPlayerSnapshot) => {
         const { guildId } = player
         const session = sessions.peek(guildId)
         if (
@@ -96,33 +96,36 @@ export function registerMusicEvents(client: PaperClient): void {
         void sessions.serialize(guildId, async () => {
             if (sessions.peek(guildId) !== session || session.queueEndTimeout) return
             const latest = await music.getPlayer(guildId)
+            if (sessions.peek(guildId) !== session) return
+            if (!latest) {
+                sessions.cleanup(guildId)
+                return
+            }
             if (
-                !latest ||
-                latest.currentTrack ||
                 latest.playbackId !== player.playbackId ||
-                sessions.peek(guildId) !== session ||
-                !music.isCurrent(latest)
+                latest.playing ||
+                (latest.currentTrack &&
+                    (latest.paused ||
+                        latest.queue.length > 0 ||
+                        latest.currentTrack.encoded !== player.currentTrack?.encoded))
             ) {
                 return
             }
-            sessions.clearProgressUpdater(guildId)
+
             try {
-                if (track) await MusicController.renderStatus(latest, client, true, track)
+                await sessions.finishController(session)
             } finally {
                 if (sessions.peek(guildId) === session && music.isCurrent(latest)) {
-                    MusicController.clearPlayer(latest, client)
                     MusicController.scheduleAutoLeave(latest, client)
                 }
             }
         })
     }
 
-    music.on('trackEnd', ({ player, track, reason }) => {
-        if (reason !== 'replaced' && !player.currentTrack) finish(player, track)
+    music.on('trackEnd', ({ player, reason }) => {
+        if (reason !== 'replaced') finish(player)
     })
-    music.on('queueEnd', ({ player, track }) => {
-        if (!player.currentTrack) finish(player, track)
-    })
+    music.on('queueEnd', ({ player }) => finish(player))
 
     music.on('queueAdd', ({ player, tracks }) => {
         try {
@@ -141,6 +144,8 @@ export function registerMusicEvents(client: PaperClient): void {
     })
 
     music.on('trackError', async ({ player, track, error, providerHandlesRecovery }) => {
+        // Do not block the terminal-state check on sending an error notification.
+        finish(player)
         try {
             Logger.error('Track 播放發生異常:', error.stack)
             MusicUtils.handleMusicError(error, client, player, '播放歌曲時發生錯誤')

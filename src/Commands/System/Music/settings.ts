@@ -57,7 +57,7 @@ export default {
                         flags: MessageFlags.Ephemeral
                     })
                 }
-                await MusicController.destroyWithStatus(player, client)
+                await music.destroyPlayer(player.guildId)
 
                 return interaction.reply({
                     content: '<:stop:1265562218498363422> | 成功停止音樂並退出語音頻道'
