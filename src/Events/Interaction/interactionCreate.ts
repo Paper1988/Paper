@@ -23,7 +23,6 @@ import {
     StringSelectMenuInteraction,
     UserContextMenuCommandInteraction,
     UserSelectMenuInteraction,
-    MessageFlags,
     type Interaction
 } from 'discord.js'
 import type { PaperClient } from '@/Structures/classes/PaperClient.js'
@@ -126,10 +125,7 @@ async function handleSlashCommand(interaction: ChatInputCommandInteraction, clie
                         issue('此伺服器已停用此指令。', 'permission')
                     )
                 }
-                await interaction.reply({
-                    content: '此伺服器已停用此指令。',
-                    flags: MessageFlags.Ephemeral
-                })
+                await interactionUtils.sendErrorResponse(interaction, '此伺服器已停用此指令。')
                 return
             }
         } catch (error) {

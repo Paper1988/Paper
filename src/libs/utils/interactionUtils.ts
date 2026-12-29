@@ -1,4 +1,5 @@
-import { MessageFlags, type Interaction, type PermissionResolvable } from 'discord.js'
+import { reportError } from '@/Systems/UI/PaperError.js'
+import { type Interaction, type PermissionResolvable } from 'discord.js'
 
 // 配置常量
 export const CONFIG = {
@@ -45,27 +46,8 @@ export const interactionUtils = {
     /**
      * 發送錯誤回應
      */
-    async sendErrorResponse(interaction: Interaction, message: string, ephemeral = true) {
-        const options: any = {
-            content: message
-        }
-
-        if (ephemeral) {
-            options.flags = MessageFlags.Ephemeral
-        }
-
-        // 使用更安全的類型檢查
-        if (
-            'replied' in interaction &&
-            'deferred' in interaction &&
-            (interaction.replied || interaction.deferred)
-        ) {
-            if ('followUp' in interaction) {
-                await interaction.followUp(options)
-            }
-        } else if ('reply' in interaction) {
-            await interaction.reply(options)
-        }
+    async sendErrorResponse(interaction: Interaction, message: string) {
+        await reportError(interaction, message, 'warning')
     },
 
     /**

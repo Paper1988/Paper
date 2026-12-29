@@ -1,7 +1,8 @@
+import { reportError } from '@/Systems/UI/PaperError.js'
 import BlackListGuild from '@/Structures/Schemas/BlacklistGuild.js'
 import BlackListUser from '@/Structures/Schemas/BlacklistUser.js'
 import { cacheGetJson, cacheSetJsonWithTTL } from '@/libs/utils/redis.js'
-import { type Interaction, EmbedBuilder } from 'discord.js'
+import { type Interaction } from 'discord.js'
 
 type BlacklistCacheEntry = {
     Reason?: string
@@ -56,22 +57,10 @@ export async function checkBlacklist(
             )
             return true
         }
-        if ('reply' in interaction) {
-            await interaction.reply({
-                embeds: [
-                    new EmbedBuilder()
-                        .setColor('Red')
-                        .setThumbnail(interaction.guild.iconURL())
-                        .setTitle(
-                            `該${isGuild ? '伺服器' : '用戶'}為黑名單${isGuild ? '伺服器' : '用戶'}!`
-                        )
-                        .setDescription(
-                            `<:outage:1265561329528471613> | 您${isGuild ? '的伺服器' : ''}已被列入黑名單，自從<t:${time / 1000}:R>, 原因為: **${reason}**`
-                        )
-                        .setTimestamp()
-                ]
-            })
-        }
+        await reportError(
+            interaction,
+            `您${isGuild ? '的伺服器' : ''}已被列入黑名單。\n時間 <t:${Math.floor(time / 1000)}:R> · 原因 ${reason}`
+        )
         return true
     }
 
