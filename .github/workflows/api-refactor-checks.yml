@@ -1,20 +1,44 @@
 name: API refactor checks
 
-on:
-  pull_request:
-    branches: [main]
-  push:
-    branches: [refactor/dashboard-api]
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24.x"
+          cache: false
+      - name: Scan incoming commits for secrets
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          go install github.com/zricethezav/gitleaks/v8@v8.24.2
+          range="-1 HEAD"
+          if git rev-parse --verify --quiet "$BASE^{commit}" >/dev/null; then
+            range="$BASE..HEAD"
+          elif base=$(git merge-base HEAD "origin/$DEFAULT_BRANCH") && [ "$base" != "$(git rev-parse HEAD)" ]; then
+            range="$base..HEAD"
+          elif [ "${GITHUB_EVENT_NAME}" = push ]; then
+            range="HEAD"
+          fi
+          "$(go env GOPATH)/bin/gitleaks" git --redact --log-opts="$range" .
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
-          cache: pnpm
+          node-version: 26
+      - uses: pnpm/action-setup@v4
       - run: pnpm install --frozen-lockfile
+      - run: node scripts/check-opus.mjs
+      - run: pnpm lint --max-warnings 0
+      - run: pnpm exec tsc --noEmit
       - run: pnpm build
+      - run: pnpm exec mocha "dist/__test__/**/*.test.js" --timeout 10000 --exit

@@ -1,5 +1,5 @@
 allowBuilds:
-  '@discordjs/opus': false
+  '@discordjs/opus': true
   canvas: false
   esbuild: true
   node-opus: false

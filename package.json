@@ -1,6 +1,6 @@
 {
     "name": "paper",
-    "version": "2.5.0",
+    "version": "3.0.0-rc.1",
     "description": "Discord bot, Paper📄, is a multipurpose bot with music, moderation, fun, and utility features.",
     "scripts": {
         "format": "prettier --write .",
