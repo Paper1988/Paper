@@ -18,6 +18,10 @@ export default {
         })
 
         // permissionOverwrites.edit 不會立刻更新快取，所以直接傳入新狀態
-        await interaction.editReply(buildPanel(channel, record.OwnerID, !locked))
+        await interaction.editReply({
+            ...buildPanel(channel, record.OwnerID, !locked),
+            content: null,
+            embeds: []
+        })
     }
 } satisfies ButtonType

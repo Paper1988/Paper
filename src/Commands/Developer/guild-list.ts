@@ -1,3 +1,4 @@
+import { paperMessage } from '@/Systems/UI/PaperMessage.js'
 import type { CommandType } from '@/typings/command.js'
 import {
     ActionRowBuilder,
@@ -45,10 +46,15 @@ export default {
                 .setEmoji('📃')
         )
 
-        await interaction.reply({
-            embeds: [embed],
-            components: [button],
-            flags: MessageFlags.Ephemeral
-        })
+        await interaction.reply(
+            paperMessage(
+                {
+                    embeds: [embed],
+                    components: [button],
+                    flags: MessageFlags.Ephemeral
+                },
+                'info'
+            )
+        )
     }
 } as CommandType

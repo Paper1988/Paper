@@ -1,3 +1,4 @@
+import { paperEdit, paperMessage } from '@/Systems/UI/PaperMessage.js'
 import emojis from '@/libs/emoji/emoji.js'
 import { sendModeratorLog } from '@/Systems/ModeratorLog.js'
 import { deleteMessageAfter } from '@/libs/utils/messageUtils.js'
@@ -68,9 +69,14 @@ export default {
 
         if (!target) {
             return interaction
-                .editReply({
-                    embeds: [errorsEmbed.setDescription('所選成員很可能已經離開伺服器了')]
-                })
+                .editReply(
+                    paperEdit(
+                        {
+                            embeds: [errorsEmbed.setDescription('所選成員很可能已經離開伺服器了')]
+                        },
+                        'error'
+                    )
+                )
                 .then(deleteMessageAfter)
         }
 
@@ -85,27 +91,37 @@ export default {
 
         if (errorsArray.length) {
             return interaction
-                .editReply({
-                    embeds: [errorsEmbed.setDescription(errorsArray.join('\n'))]
-                })
+                .editReply(
+                    paperEdit(
+                        {
+                            embeds: [errorsEmbed.setDescription(errorsArray.join('\n'))]
+                        },
+                        'error'
+                    )
+                )
                 .then(deleteMessageAfter)
         }
 
         // A failed DM must not prevent the moderation action.
-        await target.send({ embeds: [dmEmbed] }).catch(() => null)
+        await target.send(paperMessage({ embeds: [dmEmbed] }, 'info')).catch(() => null)
 
         try {
             await target.kick(reason)
         } catch (error) {
             console.error('[Kick Command] Failed to kick member:', error)
             return interaction
-                .editReply({
-                    embeds: [
-                        errorsEmbed.setDescription(
-                            `${emojis.outage} | 踢出失敗，請確認 Paper 的權限與身分組階級。`
-                        )
-                    ]
-                })
+                .editReply(
+                    paperEdit(
+                        {
+                            embeds: [
+                                errorsEmbed.setDescription(
+                                    `${emojis.outage} | 踢出失敗，請確認 Paper 的權限與身分組階級。`
+                                )
+                            ]
+                        },
+                        'error'
+                    )
+                )
                 .then(deleteMessageAfter)
         }
 
@@ -121,6 +137,6 @@ export default {
                 [`被踢出成員: ${target}`, `操作者: ${member}`, `\n原因: ${reason}`].join('\n')
             )
 
-        return interaction.editReply({ embeds: [successEmbed] })
+        return interaction.editReply(paperEdit({ embeds: [successEmbed] }, 'success'))
     }
 } as CommandType

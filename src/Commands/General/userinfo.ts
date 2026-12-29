@@ -1,3 +1,4 @@
+import { PaperFeedback } from '@/Systems/UI/PaperFeedback.js'
 import { Profile } from 'discord-arts'
 import type { PaperClient } from '@/Structures/classes/PaperClient.js'
 import {
@@ -112,10 +113,7 @@ export default {
         // Discord requires the Components V2 flag on the initial message.
         // A deferred response cannot reliably establish that flag, so reply with
         // a small V2 loading container before doing the slower profile work.
-        const loadingContainer = new ContainerBuilder()
-            .setAccentColor(0xa3a3a3)
-            .addTextDisplayComponents(new TextDisplayBuilder().setContent('# 正在載入使用者資料…'))
-
+        const loadingContainer = PaperFeedback.loading('正在載入使用者資料…').components[0]!
         await interaction.reply({
             flags: MessageFlags.Ephemeral | MessageFlags.IsComponentsV2,
             components: [loadingContainer]

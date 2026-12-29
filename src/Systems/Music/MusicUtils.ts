@@ -2,7 +2,7 @@ import { deleteMessageAfter } from '@/libs/utils/messageUtils.js'
 import emojis from '@/libs/emoji/emoji.js'
 import { Logger } from '@/libs/utils/logger.js'
 import type { PaperClient } from '@/Structures/classes/PaperClient.js'
-import { EmbedBuilder } from 'discord.js'
+import { paperCard } from '@/Systems/UI/PaperMessage.js'
 import type { MusicPlayerSnapshot, MusicTrack } from './types.js'
 
 // ==================== Constants ====================
@@ -96,19 +96,16 @@ export class MusicUtils {
         player: Pick<MusicPlayerSnapshot, 'textChannelId'>,
         client: PaperClient,
         content: string,
-        color = '#00ff00',
+        tone: 'success' | 'info' | 'error' = 'success',
         title?: string
     ) {
         const channel = client.channels.cache.get(player.textChannelId)
         if (!channel) return Promise.resolve(null)
 
-        const embed = new EmbedBuilder().setColor(color as `#${string}`).setDescription(content)
-
-        if (title) embed.setTitle(title)
-
+        const card = paperCard(title ? '### ' + title + '\n' + content : content, tone)
         try {
             if (channel.isTextBased() && 'send' in channel) {
-                return channel.send({ embeds: [embed] }).then(deleteMessageAfter)
+                return channel.send(card).then(deleteMessageAfter)
             }
         } catch (err) {
             Logger.error('發送隊列訊息時發生錯誤:', err)
@@ -135,7 +132,7 @@ export class MusicUtils {
                 player,
                 client,
                 `${emojis.outage} | ${context}，請協助回報！`,
-                'Red'
+                'error'
             )?.catch(console.error)
         }
     }

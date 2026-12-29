@@ -1,3 +1,4 @@
+import { paperMessage } from '@/Systems/UI/PaperMessage.js'
 import {
     ChannelType,
     ChatInputCommandInteraction,
@@ -18,10 +19,15 @@ export default {
     async execute(interaction: ChatInputCommandInteraction) {
         const guild = interaction.guild
         if (!guild) {
-            await interaction.reply({
-                content: '此指令只能在伺服器內使用。',
-                flags: MessageFlags.Ephemeral
-            })
+            await interaction.reply(
+                paperMessage(
+                    {
+                        content: '此指令只能在伺服器內使用。',
+                        flags: MessageFlags.Ephemeral
+                    },
+                    'warning'
+                )
+            )
             return
         }
 

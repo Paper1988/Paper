@@ -1,3 +1,4 @@
+import { paperMessage } from '@/Systems/UI/PaperMessage.js'
 import GuildConfig from '@/Structures/Schemas/GuildConfig.js'
 import { sendModeratorLog } from '@/Systems/ModeratorLog.js'
 import type { SubCommandType } from '@/typings/command.js'
@@ -14,18 +15,28 @@ export default {
     async execute(interaction: ChatInputCommandInteraction) {
         const guild = interaction.guild
         if (!guild) {
-            return interaction.reply({
-                content: '此指令只能在伺服器中使用。',
-                flags: MessageFlags.Ephemeral
-            })
+            return interaction.reply(
+                paperMessage(
+                    {
+                        content: '此指令只能在伺服器中使用。',
+                        flags: MessageFlags.Ephemeral
+                    },
+                    'warning'
+                )
+            )
         }
 
         const channel = interaction.options.getChannel('channel', true) as TextChannel
         if (channel.type !== ChannelType.GuildText) {
-            return interaction.reply({
-                content: '請選擇一般文字頻道。',
-                flags: MessageFlags.Ephemeral
-            })
+            return interaction.reply(
+                paperMessage(
+                    {
+                        content: '請選擇一般文字頻道。',
+                        flags: MessageFlags.Ephemeral
+                    },
+                    'warning'
+                )
+            )
         }
 
         const botMember = guild.members.me
@@ -37,10 +48,15 @@ export default {
                 PermissionFlagsBits.EmbedLinks
             ])
         ) {
-            return interaction.reply({
-                content: 'Paper 需要該頻道的「查看頻道」、「傳送訊息」與「嵌入連結」權限。',
-                flags: MessageFlags.Ephemeral
-            })
+            return interaction.reply(
+                paperMessage(
+                    {
+                        content: 'Paper 需要該頻道的「查看頻道」、「傳送訊息」與「嵌入連結」權限。',
+                        flags: MessageFlags.Ephemeral
+                    },
+                    'warning'
+                )
+            )
         }
 
         await GuildConfig.findOneAndUpdate(
@@ -65,9 +81,14 @@ export default {
             ]
         })
 
-        return interaction.reply({
-            content: `管理日誌已設定為 <#${channel.id}>。`,
-            flags: MessageFlags.Ephemeral
-        })
+        return interaction.reply(
+            paperMessage(
+                {
+                    content: `管理日誌已設定為 <#${channel.id}>。`,
+                    flags: MessageFlags.Ephemeral
+                },
+                'success'
+            )
+        )
     }
 } as SubCommandType

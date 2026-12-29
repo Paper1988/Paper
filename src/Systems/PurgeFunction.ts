@@ -1,3 +1,4 @@
+import { paperMessage } from '@/Systems/UI/PaperMessage.js'
 import { deleteMessageAfter } from '@/libs/utils/messageUtils.js'
 import { sendModeratorLog } from '@/Systems/ModeratorLog.js'
 import type { ChatInputCommandInteraction } from 'discord.js'
@@ -24,7 +25,7 @@ async function results(
         .map(([user, messages]) => `**${user}** : ${messages}`)
         .join('\n')}`
 
-    const msg = await interaction.reply({ content: finalResult })
+    const msg = await interaction.reply(paperMessage({ content: finalResult }, 'success'))
     deleteMessageAfter(msg, 10 * 1000)
 }
 

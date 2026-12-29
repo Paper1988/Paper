@@ -1,4 +1,4 @@
-import emojis from '@/libs/emoji/emoji.js'
+import { paperMessage } from '@/Systems/UI/PaperMessage.js'
 import TempVoice from '@/Structures/Schemas/TempVoice.js'
 import TempVoiceChannel from '@/Structures/Schemas/TempVoiceChannel.js'
 import type { PaperClient } from '@/Structures/classes/PaperClient.js'
@@ -32,7 +32,12 @@ export default {
                     const next = humans.first()!
                     await transferOwnership(oldChannel, record.OwnerID, next).catch(() => {})
                     await oldChannel
-                        .send(`👑 | 擁有者已離開，${next} 成為新的頻道擁有者`)
+                        .send(
+                            paperMessage(
+                                { content: `👑 | 擁有者已離開，${next} 成為新的頻道擁有者` },
+                                'info'
+                            )
+                        )
                         .catch(() => {})
                 }
             }
@@ -104,10 +109,7 @@ export default {
         }
 
         const panel = await channel
-            .send({
-                content: `${emojis.friend} | ${member} 歡迎來到你的頻道!`,
-                ...buildPanel(channel, member.id)
-            })
+            .send(buildPanel(channel, member.id, undefined, true))
             .catch(() => null)
 
         if (panel) {

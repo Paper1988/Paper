@@ -1,3 +1,4 @@
+import { paperEdit } from '@/Systems/UI/PaperMessage.js'
 import { deleteMessageAfter } from '@/libs/utils/messageUtils.js'
 import { sendModeratorLog } from '@/Systems/ModeratorLog.js'
 import type { CommandType } from '@/typings/command.js'
@@ -68,9 +69,14 @@ export default {
 
         if (!user) {
             return await interaction
-                .editReply({
-                    embeds: [errorsEmbed.setDescription('該名成員很可能已經離開伺服器了')]
-                })
+                .editReply(
+                    paperEdit(
+                        {
+                            embeds: [errorsEmbed.setDescription('該名成員很可能已經離開伺服器了')]
+                        },
+                        'error'
+                    )
+                )
                 .then(deleteMessageAfter)
         }
 
@@ -89,18 +95,32 @@ export default {
         }
 
         if (errorsArray.length) {
-            return interaction.editReply({
-                embeds: [errorsEmbed.setDescription(errorsArray.join('\n'))]
-            })
+            return interaction.editReply(
+                paperEdit(
+                    {
+                        embeds: [errorsEmbed.setDescription(errorsArray.join('\n'))]
+                    },
+                    'error'
+                )
+            )
         }
 
         try {
             await user.timeout(durationMs, reason)
         } catch (error) {
             console.error('[Timeout Command] Failed to timeout member:', error)
-            return interaction.editReply({
-                embeds: [errorsEmbed.setDescription('禁言失敗，請確認 Paper 的權限與身分組階級。')]
-            })
+            return interaction.editReply(
+                paperEdit(
+                    {
+                        embeds: [
+                            errorsEmbed.setDescription(
+                                '禁言失敗，請確認 Paper 的權限與身分組階級。'
+                            )
+                        ]
+                    },
+                    'error'
+                )
+            )
         }
 
         await sendModeratorLog(interaction, {
@@ -122,6 +142,6 @@ export default {
                 ].join('\n')
             )
 
-        await interaction.editReply({ embeds: [successEmbed] })
+        await interaction.editReply(paperEdit({ embeds: [successEmbed] }, 'success'))
     }
 } as CommandType

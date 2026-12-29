@@ -1,12 +1,9 @@
+import { paperColors } from '@/Systems/UI/PaperTheme.js'
 import type { Action } from './MusicActions.js'
 import emojis from '@/libs/emoji/emoji.js'
 
 export const musicColors = {
-    success: 0x36af78,
-    info: 0x4389df,
-    loading: 0x80848e,
-    warning: 0xfaa61a,
-    error: 0xe05c60,
+    ...paperColors,
     panel: 0x6865d8,
     playing: 0x57f287,
     completed: 0xa3a3a3

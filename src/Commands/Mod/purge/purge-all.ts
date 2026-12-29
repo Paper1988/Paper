@@ -1,3 +1,4 @@
+import { paperMessage } from '@/Systems/UI/PaperMessage.js'
 import { deleteMessageAfter } from '@/libs/utils/messageUtils.js'
 import results from '@/Systems/PurgeFunction.js'
 import emojis from '@/libs/emoji/emoji.js'
@@ -18,9 +19,14 @@ export default {
         const fetch = await channel.messages.fetch({ limit: amount })
         if (fetch.size === 0) {
             return interaction
-                .reply({
-                    content: `${emojis.warning} | 沒有訊息可以清除！`
-                })
+                .reply(
+                    paperMessage(
+                        {
+                            content: `${emojis.warning} | 沒有訊息可以清除！`
+                        },
+                        'warning'
+                    )
+                )
                 .then(deleteMessageAfter)
         }
 

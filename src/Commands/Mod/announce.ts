@@ -1,3 +1,4 @@
+import { paperMessage, paperEdit } from '@/Systems/UI/PaperMessage.js'
 import { access, announcement } from '@/Systems/Announcement.js'
 import type { CommandType } from '@/typings/command.js'
 import { sendModeratorLog } from '@/Systems/ModeratorLog.js'
@@ -107,10 +108,15 @@ export default {
     async execute(interaction: ChatInputCommandInteraction) {
         const { options, user, guild } = interaction
         if (!guild) {
-            return interaction.reply({
-                content: '此指令只能在伺服器中使用。',
-                flags: MessageFlags.Ephemeral
-            })
+            return interaction.reply(
+                paperMessage(
+                    {
+                        content: '此指令只能在伺服器中使用。',
+                        flags: MessageFlags.Ephemeral
+                    },
+                    'warning'
+                )
+            )
         }
 
         const title = options.getString('title')
@@ -126,25 +132,35 @@ export default {
                 new URL(base).password ||
                 !/^https?:\/\//.test(base)
             ) {
-                return interaction.reply({
-                    content: '尚未設定 Dashboard 網址，請直接填入公告標題與內容。',
-                    flags: MessageFlags.Ephemeral
-                })
+                return interaction.reply(
+                    paperMessage(
+                        {
+                            content: '尚未設定 Dashboard 網址，請直接填入公告標題與內容。',
+                            flags: MessageFlags.Ephemeral
+                        },
+                        'warning'
+                    )
+                )
             }
             const url = new URL(`/dashboard/guilds/${guild.id}/announcements`, base)
             if (targetChannel) url.searchParams.set('channelId', targetChannel.id)
-            return interaction.reply({
-                content: '即時預覽公告，確認後再發送。',
-                components: [
-                    new ActionRowBuilder<ButtonBuilder>().addComponents(
-                        new ButtonBuilder()
-                            .setStyle(ButtonStyle.Link)
-                            .setURL(url.href)
-                            .setLabel('開啟公告編輯器')
-                    )
-                ],
-                flags: MessageFlags.Ephemeral
-            })
+            return interaction.reply(
+                paperMessage(
+                    {
+                        content: '即時預覽公告，確認後再發送。',
+                        components: [
+                            new ActionRowBuilder<ButtonBuilder>().addComponents(
+                                new ButtonBuilder()
+                                    .setStyle(ButtonStyle.Link)
+                                    .setURL(url.href)
+                                    .setLabel('開啟公告編輯器')
+                            )
+                        ],
+                        flags: MessageFlags.Ephemeral
+                    },
+                    'confirmation'
+                )
+            )
         }
         const payload = announcement(
             {
@@ -158,25 +174,41 @@ export default {
             user
         )
         if (!payload) {
-            return interaction.reply({
-                content: '請填入標題與內容，確認色碼為 #RRGGBB，包含作者及頁尾共限 6000 字。',
-                flags: MessageFlags.Ephemeral
-            })
+            return interaction.reply(
+                paperMessage(
+                    {
+                        content:
+                            '請填入標題與內容，確認色碼為 #RRGGBB，包含作者及頁尾共限 6000 字。',
+                        flags: MessageFlags.Ephemeral
+                    },
+                    'warning'
+                )
+            )
         }
         if (!targetChannel || targetChannel.isDMBased() || !targetChannel.isSendable()) {
-            return interaction.reply({
-                content: '請選擇伺服器文字頻道。',
-                flags: MessageFlags.Ephemeral
-            })
+            return interaction.reply(
+                paperMessage(
+                    {
+                        content: '請選擇伺服器文字頻道。',
+                        flags: MessageFlags.Ephemeral
+                    },
+                    'warning'
+                )
+            )
         }
         const actor = guild.members.cache.get(user.id) ?? (await guild.members.fetch(user.id))
         const rights = access(targetChannel, actor)
         if (!rights || (ping && !rights.canPing)) {
-            return interaction.reply({
-                content:
-                    '請確認你有管理訊息權限、Paper 可嵌入連結，且雙方都有目標頻道發送及所需的標註權限。',
-                flags: MessageFlags.Ephemeral
-            })
+            return interaction.reply(
+                paperMessage(
+                    {
+                        content:
+                            '請確認你有管理訊息權限、Paper 可嵌入連結，且雙方都有目標頻道發送及所需的標註權限。',
+                        flags: MessageFlags.Ephemeral
+                    },
+                    'warning'
+                )
+            )
         }
         await interaction.deferReply({ flags: MessageFlags.Ephemeral })
 
@@ -184,9 +216,14 @@ export default {
             await targetChannel.send(payload)
         } catch (error) {
             console.error('[Announcement Command] Failed to send announcement:', error)
-            return interaction.editReply({
-                content: '公告發送失敗，請確認機器人的頻道權限後再試。'
-            })
+            return interaction.editReply(
+                paperEdit(
+                    {
+                        content: '公告發送失敗，請確認機器人的頻道權限後再試。'
+                    },
+                    'error'
+                )
+            )
         }
 
         await sendModeratorLog(interaction, {
@@ -194,8 +231,13 @@ export default {
             details: [`標題：${title}`, `公告頻道：<#${targetChannel.id}>`, `標註：${ping ?? '無'}`]
         })
 
-        return interaction.editReply({
-            content: `公告已成功發布至 <#${targetChannel.id}>。`
-        })
+        return interaction.editReply(
+            paperEdit(
+                {
+                    content: `公告已成功發布至 <#${targetChannel.id}>。`
+                },
+                'success'
+            )
+        )
     }
 } as CommandType

@@ -1,3 +1,4 @@
+import { paperMessage } from '@/Systems/UI/PaperMessage.js'
 import { createHash } from 'node:crypto'
 import type { GuildMember } from 'discord.js'
 import type { IGiveaway } from '../../../types/giveaway.js'
@@ -74,6 +75,11 @@ export async function sendGiveawayNotification(
             .update([g.messageId, kind, event, member.id].join(':'))
             .digest('hex')
             .slice(0, 24)
-        await member.send({ content, nonce, enforceNonce: true, allowedMentions: { parse: [] } })
+        await member.send(
+            paperMessage(
+                { content, nonce, enforceNonce: true, allowedMentions: { parse: [] } },
+                'info'
+            )
+        )
     }
 }

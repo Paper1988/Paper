@@ -1,3 +1,4 @@
+import { paperMessage } from '@/Systems/UI/PaperMessage.js'
 import { RockPaperScissors } from 'discord-gamecord'
 import { ChatInputCommandInteraction, MessageFlags, SlashCommandBuilder } from 'discord.js'
 
@@ -24,10 +25,15 @@ export default {
         const opponent = options.getUser('opponent')!
 
         if (interaction.user.id === opponent.id) {
-            return await interaction.reply({
-                content: '<:warning:1265562532857380936> | 你不能跟自己玩剪刀石頭布!',
-                flags: MessageFlags.Ephemeral
-            })
+            return await interaction.reply(
+                paperMessage(
+                    {
+                        content: '<:warning:1265562532857380936> | 你不能跟自己玩剪刀石頭布!',
+                        flags: MessageFlags.Ephemeral
+                    },
+                    'warning'
+                )
+            )
         }
 
         const Game = new RockPaperScissors({

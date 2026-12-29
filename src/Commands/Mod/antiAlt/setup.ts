@@ -1,3 +1,4 @@
+import { paperMessage } from '@/Systems/UI/PaperMessage.js'
 import { deleteMessageAfter } from '@/libs/utils/messageUtils.js'
 import emojis from '@/libs/emoji/emoji.js'
 import { sendModeratorLog } from '@/Systems/ModeratorLog.js'
@@ -21,10 +22,15 @@ export default {
             )
         } catch (error) {
             console.error('[AntiAlt] Failed to configure log channel:', error)
-            return interaction.reply({
-                content: `${emojis.warning} | 設定失敗，請稍後再試。`,
-                flags: MessageFlags.Ephemeral
-            })
+            return interaction.reply(
+                paperMessage(
+                    {
+                        content: `${emojis.warning} | 設定失敗，請稍後再試。`,
+                        flags: MessageFlags.Ephemeral
+                    },
+                    'error'
+                )
+            )
         }
 
         await sendModeratorLog(interaction, {
@@ -39,17 +45,27 @@ export default {
         await (guild!.channels.cache.get(LogsChannel!.id)! as TextChannel)
             .send({ embeds: [LogsSetup] })
             .then(async (m) => {
-                await interaction.reply({
-                    content: `${emojis.correct} | 完成!`,
-                    flags: MessageFlags.Ephemeral
-                })
+                await interaction.reply(
+                    paperMessage(
+                        {
+                            content: `${emojis.correct} | 完成!`,
+                            flags: MessageFlags.Ephemeral
+                        },
+                        'success'
+                    )
+                )
                 deleteMessageAfter(m, 10_000)
             })
             .catch(() => {
-                return interaction.reply({
-                    content: `${emojis.warning} | 無法設定日誌頻道，請檢察機器人的權限!`,
-                    flags: MessageFlags.Ephemeral
-                })
+                return interaction.reply(
+                    paperMessage(
+                        {
+                            content: `${emojis.warning} | 無法設定日誌頻道，請檢察機器人的權限!`,
+                            flags: MessageFlags.Ephemeral
+                        },
+                        'warning'
+                    )
+                )
             })
     }
 } as SubCommandType

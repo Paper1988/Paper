@@ -1,4 +1,5 @@
-import { ButtonInteraction, EmbedBuilder } from 'discord.js'
+import { paperMessage, paperEdit } from '@/Systems/UI/PaperMessage.js'
+import { ButtonInteraction, EmbedBuilder, MessageFlags } from 'discord.js'
 import type { PaperClient } from '@/Structures/classes/PaperClient.js'
 import { interactionUtils } from '@/libs/utils/index.js'
 import { Logger } from '@/libs/utils/logger.js'
@@ -56,56 +57,81 @@ export default {
         }
 
         if (!ownerId || interaction.user.id !== ownerId) {
-            await interaction.reply({
-                content: '這組關機確認按鈕不屬於你。',
-                ephemeral: true
-            })
+            await interaction.reply(
+                paperMessage(
+                    {
+                        content: '這組關機確認按鈕不屬於你。',
+                        flags: MessageFlags.Ephemeral
+                    },
+                    'warning'
+                )
+            )
             return
         }
 
         if (!Number.isFinite(expiresAt) || Date.now() > expiresAt) {
-            await interaction.update({
-                embeds: [
-                    new EmbedBuilder()
-                        .setColor(0xa3a3a3)
-                        .setTitle('確認已逾時')
-                        .setDescription('沒有執行關機，Paper 會繼續運作。')
-                ],
-                components: []
-            })
+            await interaction.update(
+                paperEdit(
+                    {
+                        embeds: [
+                            new EmbedBuilder()
+                                .setColor(0xa3a3a3)
+                                .setTitle('確認已逾時')
+                                .setDescription('沒有執行關機，Paper 會繼續運作。')
+                        ],
+                        components: []
+                    },
+                    'warning'
+                )
+            )
             return
         }
 
         if (action === 'cancel') {
-            await interaction.update({
-                embeds: [
-                    new EmbedBuilder()
-                        .setColor(0xa3a3a3)
-                        .setTitle('已取消關機')
-                        .setDescription('Paper 會繼續正常運作。')
-                ],
-                components: []
-            })
+            await interaction.update(
+                paperEdit(
+                    {
+                        embeds: [
+                            new EmbedBuilder()
+                                .setColor(0xa3a3a3)
+                                .setTitle('已取消關機')
+                                .setDescription('Paper 會繼續正常運作。')
+                        ],
+                        components: []
+                    },
+                    'success'
+                )
+            )
             return
         }
 
         if (action !== 'confirm') {
-            await interaction.reply({
-                content: '無效的關機操作。',
-                ephemeral: true
-            })
+            await interaction.reply(
+                paperMessage(
+                    {
+                        content: '無效的關機操作。',
+                        flags: MessageFlags.Ephemeral
+                    },
+                    'warning'
+                )
+            )
             return
         }
 
-        await interaction.update({
-            embeds: [
-                new EmbedBuilder()
-                    .setColor(0xa3a3a3)
-                    .setTitle('正在安全關閉 Paper…')
-                    .setDescription('正在停止排程並關閉服務與資料庫連線。')
-            ],
-            components: []
-        })
+        await interaction.update(
+            paperEdit(
+                {
+                    embeds: [
+                        new EmbedBuilder()
+                            .setColor(0xa3a3a3)
+                            .setTitle('正在安全關閉 Paper…')
+                            .setDescription('正在停止排程並關閉服務與資料庫連線。')
+                    ],
+                    components: []
+                },
+                'loading'
+            )
+        )
 
         await gracefulShutdown(client)
     }

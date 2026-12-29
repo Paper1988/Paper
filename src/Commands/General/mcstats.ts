@@ -1,3 +1,4 @@
+import { PaperFeedback } from '@/Systems/UI/PaperFeedback.js'
 import {
     ActionRowBuilder,
     ButtonBuilder,
@@ -182,11 +183,9 @@ export default {
 
         const normalizedAddress = address.toLowerCase()
         const editionLabel = edition === 'java' ? 'Java Edition' : 'Bedrock Edition'
-        const loadingContainer = buildContainer(
-            '正在查詢 Minecraft 伺服器…',
+        const loadingContainer = PaperFeedback.loading(
             `正在查詢 ${editionLabel} 伺服器 \`${normalizedAddress}\` 的狀態。`
-        )
-
+        ).components[0]!
         await interaction.reply({
             flags: MessageFlags.Ephemeral | MessageFlags.IsComponentsV2,
             components: [loadingContainer]

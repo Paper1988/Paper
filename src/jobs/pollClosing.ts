@@ -1,3 +1,4 @@
+import { paperMessage, paperEdit } from '@/Systems/UI/PaperMessage.js'
 import { PollRepository } from '@/Systems/PollRepository.js'
 import { MeetingRenderer } from '@/Systems/MeetingRenderer.js'
 import { TextChannel } from 'discord.js'
@@ -45,10 +46,15 @@ export async function checkExpiringPolls(client: PaperClient) {
                                         results
                                     )
 
-                                    await pollMessage.edit({
-                                        embeds: [pollEmbed],
-                                        components: [] // Remove voting buttons
-                                    })
+                                    await pollMessage.edit(
+                                        paperEdit(
+                                            {
+                                                embeds: [pollEmbed],
+                                                components: []
+                                            },
+                                            'neutral'
+                                        )
+                                    )
                                 }
                             }
                         } catch (error) {
@@ -105,14 +111,19 @@ async function sendPollClosedNotification(client: PaperClient, poll: any) {
             }
         }
 
-        await channel.send({
-            content:
-                `${MEETING_EMOJIS.POLL} **投票已結束**\n` +
-                `投票ID: \`${poll.pollId}\`\n` +
-                `總投票數: ${results.totalVotes}\n` +
-                (resultsSummary ? `結果: ${resultsSummary}` : ''),
-            allowedMentions: { parse: [] }
-        })
+        await channel.send(
+            paperMessage(
+                {
+                    content:
+                        `${MEETING_EMOJIS.POLL} **投票已結束**\n` +
+                        `投票ID: \`${poll.pollId}\`\n` +
+                        `總投票數: ${results.totalVotes}\n` +
+                        (resultsSummary ? `結果: ${resultsSummary}` : ''),
+                    allowedMentions: { parse: [] }
+                },
+                'info'
+            )
+        )
     } catch (error) {
         console.error('Error sending poll closed notification:', error)
     }

@@ -1,3 +1,4 @@
+import { paperEdit, paperMessage } from '@/Systems/UI/PaperMessage.js'
 import emojis from '@/libs/emoji/emoji.js'
 import { sendModeratorLog } from '@/Systems/ModeratorLog.js'
 import type { CommandType } from '@/typings/command.js'
@@ -70,9 +71,14 @@ export default {
             .setColor('Red')
 
         if (!target) {
-            return await interaction.editReply({
-                embeds: [errorsEmbed.setDescription('所選成員很可能已經離開伺服器了')]
-            })
+            return await interaction.editReply(
+                paperEdit(
+                    {
+                        embeds: [errorsEmbed.setDescription('所選成員很可能已經離開伺服器了')]
+                    },
+                    'error'
+                )
+            )
         }
 
         if (!target.bannable) errorsArray.push('我的權限不夠大!')
@@ -85,23 +91,37 @@ export default {
         }
 
         if (errorsArray.length) {
-            return await interaction.editReply({
-                embeds: [errorsEmbed.setDescription(errorsArray.join('\n'))]
-            })
+            return await interaction.editReply(
+                paperEdit(
+                    {
+                        embeds: [errorsEmbed.setDescription(errorsArray.join('\n'))]
+                    },
+                    'error'
+                )
+            )
         }
 
         if (!target.user.bot) {
             // A failed DM must not prevent the moderation action.
-            await target.send({ embeds: [dmEmbed] }).catch(() => null)
+            await target.send(paperMessage({ embeds: [dmEmbed] }, 'info')).catch(() => null)
         }
 
         try {
             await target.ban({ reason })
         } catch (error) {
             console.error('[Ban Command] Failed to ban member:', error)
-            return interaction.editReply({
-                embeds: [errorsEmbed.setDescription('封禁失敗，請確認 Paper 的權限與身分組階級。')]
-            })
+            return interaction.editReply(
+                paperEdit(
+                    {
+                        embeds: [
+                            errorsEmbed.setDescription(
+                                '封禁失敗，請確認 Paper 的權限與身分組階級。'
+                            )
+                        ]
+                    },
+                    'error'
+                )
+            )
         }
 
         await sendModeratorLog(interaction, {
@@ -117,6 +137,6 @@ export default {
             .setColor('Green')
             .setDescription(`被封鎖的成員: ${target}\n操作的管理員: ${member}\n原因: ${reason}`)
 
-        await interaction.editReply({ embeds: [successEmbed] })
+        await interaction.editReply(paperEdit({ embeds: [successEmbed] }, 'success'))
     }
 } as CommandType

@@ -1,3 +1,4 @@
+import { paperMessage } from '@/Systems/UI/PaperMessage.js'
 import { ButtonInteraction, MessageFlags } from 'discord.js'
 import { PaperClient } from '@/Structures/classes/PaperClient.js'
 import { interactionUtils } from '@/libs/utils/interactionUtils.js'
@@ -18,9 +19,14 @@ export default {
                   ? 'Secondary button interaction received.'
                   : 'Unknown prototype action.'
 
-        await interaction.reply({
-            content: message,
-            flags: MessageFlags.Ephemeral
-        })
+        await interaction.reply(
+            paperMessage(
+                {
+                    content: message,
+                    flags: MessageFlags.Ephemeral
+                },
+                'info'
+            )
+        )
     }
 }

@@ -1,3 +1,4 @@
+import { paperMessage } from '@/Systems/UI/PaperMessage.js'
 import { insights } from '@/Systems/GiveawayInsights.js'
 import Giveaway from '@/Structures/Schemas/Giveaway.js'
 import { actorFor, scopeFor } from '@/Systems/GiveawayPermissions.js'
@@ -12,7 +13,12 @@ import {
 
 export async function showStats(i: ButtonInteraction, refresh = false) {
     if (!i.inCachedGuild() || !i.member.permissions.has('ManageGuild')) {
-        return i.reply({ flags: MessageFlags.Ephemeral, content: '需要管理伺服器權限。' })
+        return i.reply(
+            paperMessage(
+                { flags: MessageFlags.Ephemeral, content: '需要管理伺服器權限。' },
+                'warning'
+            )
+        )
     }
     if (refresh) await i.deferUpdate()
     else await i.deferReply({ flags: MessageFlags.Ephemeral })

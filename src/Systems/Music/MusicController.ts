@@ -1,3 +1,4 @@
+import { paperCard } from '@/Systems/UI/PaperMessage.js'
 import { Logger } from '@/libs/utils/logger.js'
 import { issue, sendMusicError } from '@/Systems/Music/MusicFeedback.js'
 import { deleteMessageAfter } from '@/libs/utils/messageUtils.js'
@@ -8,7 +9,6 @@ import emojis from '@/libs/emoji/emoji.js'
 import {
     ButtonInteraction,
     ChatInputCommandInteraction,
-    EmbedBuilder,
     TextChannel,
     RESTJSONErrorCodes,
     type VoiceBasedChannel
@@ -351,7 +351,7 @@ export class MusicController {
                 player,
                 client,
                 `${emojis.musicstop} | 佇列已播放完畢${player.stayConnected ? ' · 24/7 常駐中' : ''}`,
-                'Red'
+                'info'
             )?.catch((error) => Logger.error('清除推薦歌曲快取失敗', error))
         }
 
@@ -381,13 +381,7 @@ export class MusicController {
                 const channel = client.channels.cache.get(textChannelId)
                 if (channel && channel.isTextBased() && 'send' in channel) {
                     await channel
-                        .send({
-                            embeds: [
-                                new EmbedBuilder()
-                                    .setColor('Red')
-                                    .setDescription(`${emojis.disconnect} | 已自動離開語音頻道。`)
-                            ]
-                        })
+                        .send(paperCard('已自動離開語音頻道。', 'info', emojis.disconnect))
                         .then(deleteMessageAfter)
                 }
             })

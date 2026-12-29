@@ -1,8 +1,9 @@
+import { pagination } from '@/Systems/UI/PaperPagination.js'
+import { paperMessage } from '@/Systems/UI/PaperMessage.js'
 import { actorFor, scopeFor } from '@/Systems/GiveawayPermissions.js'
 import Giveaway from '@/Structures/Schemas/Giveaway.js'
 import { dashboardLink } from '@/Systems/GiveawayPanel.js'
 import {
-    ActionRowBuilder,
     ButtonBuilder,
     ButtonInteraction,
     ButtonStyle,
@@ -15,7 +16,12 @@ import {
 const size = 5
 export async function showList(i: ButtonInteraction, refresh = false) {
     if (!i.inCachedGuild() || !i.member.permissions.has('ManageGuild')) {
-        return i.reply({ flags: MessageFlags.Ephemeral, content: '需要管理伺服器權限。' })
+        return i.reply(
+            paperMessage(
+                { flags: MessageFlags.Ephemeral, content: '需要管理伺服器權限。' },
+                'warning'
+            )
+        )
     }
     if (refresh) await i.deferUpdate()
     else await i.deferReply({ flags: MessageFlags.Ephemeral })
@@ -76,20 +82,13 @@ export async function showList(i: ButtonInteraction, refresh = false) {
             new TextDisplayBuilder().setContent('目前沒有進行中或暫停的抽獎。')
         )
     }
-    const nav = new ActionRowBuilder<ButtonBuilder>()
-    for (const [label, n, disabled] of [
-        ['上一頁', page - 1, page === 0],
-        ['重新整理', page, false],
-        ['下一頁', page + 1, page === last]
-    ] as const) {
-        nav.addComponents(
-            new ButtonBuilder()
-                .setCustomId('giveaway-refresh/' + n)
-                .setStyle(ButtonStyle.Secondary)
-                .setLabel(label)
-                .setDisabled(disabled)
-        )
-    }
+    const nav = pagination(
+        page,
+        last + 1,
+        (n) => 'giveaway-refresh/' + n,
+        'giveaway-refresh/' + page,
+        true
+    )
     const link = dashboardLink(i.guildId)
     if (link) nav.addComponents(link)
     panel.addActionRowComponents(nav)

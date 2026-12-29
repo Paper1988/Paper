@@ -1,3 +1,4 @@
+import { paperMessage } from '@/Systems/UI/PaperMessage.js'
 import GuildConfig from '@/Structures/Schemas/GuildConfig.js'
 import { sendModeratorLog } from '@/Systems/ModeratorLog.js'
 import type { SubCommandType } from '@/typings/command.js'
@@ -8,10 +9,15 @@ export default {
     async execute(interaction: ChatInputCommandInteraction) {
         const guild = interaction.guild
         if (!guild) {
-            return interaction.reply({
-                content: '此指令只能在伺服器中使用。',
-                flags: MessageFlags.Ephemeral
-            })
+            return interaction.reply(
+                paperMessage(
+                    {
+                        content: '此指令只能在伺服器中使用。',
+                        flags: MessageFlags.Ephemeral
+                    },
+                    'warning'
+                )
+            )
         }
 
         // 先記錄再停用，否則這筆紀錄送不出去
@@ -23,9 +29,14 @@ export default {
             { upsert: true, setDefaultsOnInsert: true }
         )
 
-        return interaction.reply({
-            content: '已停用管理日誌。',
-            flags: MessageFlags.Ephemeral
-        })
+        return interaction.reply(
+            paperMessage(
+                {
+                    content: '已停用管理日誌。',
+                    flags: MessageFlags.Ephemeral
+                },
+                'success'
+            )
+        )
     }
 } as SubCommandType

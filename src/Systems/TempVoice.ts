@@ -1,3 +1,4 @@
+import { paperMessage } from '@/Systems/UI/PaperMessage.js'
 import emojis from '@/libs/emoji/emoji.js'
 import TempVoiceChannel from '@/Structures/Schemas/TempVoiceChannel.js'
 import {
@@ -43,7 +44,12 @@ export function isLocked(channel: VoiceChannel) {
     )
 }
 
-export function buildPanel(channel: VoiceChannel, ownerId: string, locked = isLocked(channel)) {
+export function buildPanel(
+    channel: VoiceChannel,
+    ownerId: string,
+    locked = isLocked(channel),
+    welcome = false
+) {
     const embed = new EmbedBuilder()
         .setTitle('臨時語音頻道控制面板')
         .setDescription(
@@ -83,7 +89,14 @@ export function buildPanel(channel: VoiceChannel, ownerId: string, locked = isLo
             .setStyle(ButtonStyle.Primary)
     )
 
-    return { embeds: [embed], components: [row] }
+    return paperMessage(
+        {
+            content: welcome ? `${emojis.friend} | <@${ownerId}> 歡迎來到你的頻道！` : null,
+            embeds: [embed],
+            components: [row]
+        },
+        'neutral'
+    )
 }
 
 /**
@@ -99,10 +112,15 @@ export async function getManagedChannel(interaction: PanelInteraction) {
             : null
 
     if (!channel || channel.type !== ChannelType.GuildVoice || !record) {
-        await interaction.reply({
-            content: `${emojis.warning} | 這個頻道已經不是臨時語音頻道了!`,
-            flags: MessageFlags.Ephemeral
-        })
+        await interaction.reply(
+            paperMessage(
+                {
+                    content: `${emojis.warning} | 這個頻道已經不是臨時語音頻道了!`,
+                    flags: MessageFlags.Ephemeral
+                },
+                'warning'
+            )
+        )
         return null
     }
 
@@ -111,10 +129,15 @@ export async function getManagedChannel(interaction: PanelInteraction) {
         record.OwnerID !== member.id &&
         !member.permissions.has(PermissionFlagsBits.ManageChannels)
     ) {
-        await interaction.reply({
-            content: `${emojis.warning} | 只有頻道擁有者可以使用這個面板!`,
-            flags: MessageFlags.Ephemeral
-        })
+        await interaction.reply(
+            paperMessage(
+                {
+                    content: `${emojis.warning} | 只有頻道擁有者可以使用這個面板!`,
+                    flags: MessageFlags.Ephemeral
+                },
+                'warning'
+            )
+        )
         return null
     }
 
@@ -128,7 +151,9 @@ export async function refreshPanel(
 ) {
     if (!panelMessageId) return
     const message = await channel.messages.fetch(panelMessageId).catch(() => null)
-    await message?.edit(buildPanel(channel, ownerId)).catch(() => {})
+    await message
+        ?.edit({ ...buildPanel(channel, ownerId), content: null, embeds: [] })
+        .catch(() => {})
 }
 
 export async function transferOwnership(

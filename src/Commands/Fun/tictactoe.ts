@@ -1,3 +1,4 @@
+import { paperMessage } from '@/Systems/UI/PaperMessage.js'
 import { TicTacToe } from 'discord-gamecord'
 import { ChatInputCommandInteraction, MessageFlags, SlashCommandBuilder } from 'discord.js'
 
@@ -21,10 +22,15 @@ export default {
         ),
     async execute(interaction: ChatInputCommandInteraction) {
         if (interaction.user.id === interaction.options.getUser('user')!.id) {
-            return await interaction.reply({
-                content: '<:warning:1265562532857380936> | 你不能跟自己玩圈圈叉叉!',
-                flags: MessageFlags.Ephemeral
-            })
+            return await interaction.reply(
+                paperMessage(
+                    {
+                        content: '<:warning:1265562532857380936> | 你不能跟自己玩圈圈叉叉!',
+                        flags: MessageFlags.Ephemeral
+                    },
+                    'warning'
+                )
+            )
         }
 
         const Game = new TicTacToe({

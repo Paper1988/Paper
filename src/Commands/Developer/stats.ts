@@ -1,3 +1,4 @@
+import { paperEdit } from '@/Systems/UI/PaperMessage.js'
 import CommandUsage from '@/Structures/Schemas/commandUsage.js'
 import WeeklyStats from '@/Structures/Schemas/weeklyStats.js'
 import { ChatInputCommandInteraction, EmbedBuilder, SlashCommandBuilder } from 'discord.js'
@@ -62,7 +63,7 @@ export default {
         }).sort({ weekStart: -1 })
 
         if (!stats) {
-            return interaction.editReply('目前沒有統計資料。')
+            return interaction.editReply(paperEdit({ content: '目前沒有統計資料。' }, 'warning'))
         }
 
         // 獲取更詳細的使用統計
@@ -241,6 +242,6 @@ export default {
             inline: true
         })
 
-        await interaction.editReply({ embeds: [embed] })
+        await interaction.editReply(paperEdit({ embeds: [embed] }, 'info'))
     }
 }

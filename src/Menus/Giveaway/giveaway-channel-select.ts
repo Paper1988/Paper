@@ -1,3 +1,4 @@
+import { paperMessage } from '@/Systems/UI/PaperMessage.js'
 import emojis from '@/libs/emoji/emoji.js'
 import type { PaperClient } from '@/Structures/classes/PaperClient.js'
 import type { MenuType } from '@/typings/component.js'
@@ -17,10 +18,15 @@ export default {
     async execute(interaction: AnySelectMenuInteraction, client: PaperClient) {
         const selectedChannelId = interaction.values[0]
         if (!selectedChannelId) {
-            return interaction.reply({
-                content: `${emojis.warning} | 請先選擇要發布抽獎的頻道。`,
-                flags: MessageFlags.Ephemeral
-            })
+            return interaction.reply(
+                paperMessage(
+                    {
+                        content: `${emojis.warning} | 請先選擇要發布抽獎的頻道。`,
+                        flags: MessageFlags.Ephemeral
+                    },
+                    'warning'
+                )
+            )
         }
 
         const channel = await client.channels.fetch(selectedChannelId)
@@ -30,10 +36,15 @@ export default {
             !(channel instanceof TextChannel) ||
             !channel.permissionsFor(interaction.member).has('SendMessages')
         ) {
-            return interaction.reply({
-                content: `${emojis.warning} | 找不到頻道，或你沒有在該頻道發送訊息的權限。`,
-                flags: MessageFlags.Ephemeral
-            })
+            return interaction.reply(
+                paperMessage(
+                    {
+                        content: `${emojis.warning} | 找不到頻道，或你沒有在該頻道發送訊息的權限。`,
+                        flags: MessageFlags.Ephemeral
+                    },
+                    'warning'
+                )
+            )
         }
 
         const modal = new ModalBuilder()

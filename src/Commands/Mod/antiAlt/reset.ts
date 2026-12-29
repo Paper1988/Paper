@@ -1,3 +1,4 @@
+import { paperMessage } from '@/Systems/UI/PaperMessage.js'
 import DB from '@/Structures/Schemas/AntiAlt.js'
 import { sendModeratorLog } from '@/Systems/ModeratorLog.js'
 import { deleteMessageAfter } from '@/libs/utils/messageUtils.js'
@@ -17,12 +18,17 @@ export default {
         const { deletedCount } = await DB.deleteMany({ GuildID: guild!.id }).exec()
         if (!deletedCount) {
             return interaction
-                .reply({
-                    content: `${emojis.warning} | 無日誌頻道`
-                })
+                .reply(
+                    paperMessage(
+                        {
+                            content: `${emojis.warning} | 無日誌頻道`
+                        },
+                        'warning'
+                    )
+                )
                 .then(deleteMessageAfter)
         }
         await sendModeratorLog(interaction, { action: '重設反小號日誌' })
-        await interaction.reply({ embeds: [LogsReset] })
+        await interaction.reply(paperMessage({ embeds: [LogsReset] }, 'success'))
     }
 } as SubCommandType

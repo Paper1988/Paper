@@ -1,3 +1,4 @@
+import { paperEdit } from '@/Systems/UI/PaperMessage.js'
 import { musicMetrics } from '../../Systems/Music/MusicMetrics.js'
 import { PaperClient } from '@/Structures/classes/PaperClient.js'
 import {
@@ -51,6 +52,6 @@ export default {
             .setFooter({ text: 'Interaction Test Success!' })
             .setTimestamp()
 
-        await interaction.editReply({ embeds: [embed] })
+        await interaction.editReply(paperEdit({ embeds: [embed] }, 'info'))
     }
 }

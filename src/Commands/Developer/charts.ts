@@ -1,3 +1,4 @@
+import { paperEdit } from '@/Systems/UI/PaperMessage.js'
 import CommandUsage from '@/Structures/Schemas/commandUsage.js'
 import WeeklyStats from '@/Structures/Schemas/weeklyStats.js'
 import { ChatInputCommandInteraction, EmbedBuilder, SlashCommandBuilder } from 'discord.js'
@@ -115,7 +116,7 @@ export default {
             text: `統計期間: ${startDate.toLocaleDateString('zh-TW')} - ${endDate.toLocaleDateString('zh-TW')}`
         })
 
-        await interaction.editReply({ embeds: [embed] })
+        await interaction.editReply(paperEdit({ embeds: [embed] }, 'info'))
     }
 }
 

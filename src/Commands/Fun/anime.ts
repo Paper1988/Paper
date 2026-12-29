@@ -1,18 +1,17 @@
+import { paperCard } from '@/Systems/UI/PaperMessage.js'
 import {
     ActionRowBuilder,
     ButtonBuilder,
     ButtonStyle,
     ChatInputCommandInteraction,
-    ContainerBuilder,
     MediaGalleryBuilder,
     MediaGalleryItemBuilder,
     MessageFlags,
-    SlashCommandBuilder,
-    TextDisplayBuilder
+    SlashCommandBuilder
 } from 'discord.js'
 
 const API_BASE_URL = 'https://api.tenrai.org/v1'
-const ACCENT_COLOR = 0xa3a3a3
+
 const MAX_SYNOPSIS_LENGTH = 3_500
 
 interface AnimeSearchResult {
@@ -39,12 +38,6 @@ interface AnimeSearchResponse {
     data?: AnimeSearchResult[]
 }
 
-function createMessage(content: string) {
-    return new ContainerBuilder()
-        .setAccentColor(ACCENT_COLOR)
-        .addTextDisplayComponents(new TextDisplayBuilder().setContent(content))
-}
-
 export default {
     data: new SlashCommandBuilder()
         .setName('anime')
@@ -69,7 +62,9 @@ export default {
         // Acknowledge with a real Components V2 message. IsComponentsV2 must be
         // set on the initial response, not added later through deferReply/editReply.
         await interaction.reply({
-            components: [createMessage('# 正在搜尋動漫…\n請稍候，正在查詢資料庫。')],
+            components: [
+                paperCard('# 正在搜尋動漫…\n請稍候，正在查詢資料庫。', 'loading').components[0]!
+            ],
             flags: MessageFlags.IsComponentsV2
         })
 
@@ -94,10 +89,11 @@ export default {
             if (!data) {
                 await interaction.editReply({
                     components: [
-                        createMessage(
+                        paperCard(
                             '# 找不到動漫資訊\n' +
-                                `找不到「${search}」的搜尋結果，請嘗試使用日文或英文名稱。`
-                        )
+                                `找不到「${search}」的搜尋結果，請嘗試使用日文或英文名稱。`,
+                            'warning'
+                        ).components[0]!
                     ]
                 })
                 return
@@ -117,12 +113,13 @@ export default {
                 `**上映日期** · ${data.aired?.string || '無'}`
             ]
 
-            const container = createMessage(
+            const container = paperCard(
                 `# ${data.title || search}\n` +
                     `搜尋結果 · ${search}\n\n` +
                     `**劇情簡介**\n${description}\n\n` +
-                    details.join('\n')
-            )
+                    details.join('\n'),
+                'neutral'
+            ).components[0]!
             const imageUrl = data.images?.jpg?.large_image_url || data.images?.jpg?.image_url
 
             if (imageUrl) {
@@ -149,9 +146,10 @@ export default {
             console.error('[anime] Failed to fetch anime information:', error)
             await interaction.editReply({
                 components: [
-                    createMessage(
-                        '# 暫時無法取得動漫資訊\n' + '動漫資料服務目前無法回應，請稍後再試。'
-                    )
+                    paperCard(
+                        '# 暫時無法取得動漫資訊\n' + '動漫資料服務目前無法回應，請稍後再試。',
+                        'error'
+                    ).components[0]!
                 ]
             })
         }

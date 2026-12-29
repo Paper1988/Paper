@@ -1,3 +1,4 @@
+import { paperCard } from '@/Systems/UI/PaperMessage.js'
 import {
     ActionRowBuilder,
     ButtonBuilder,
@@ -141,15 +142,16 @@ export function updatePanel(g: IGiveaway, state = g.state) {
     return { ...render(g, state), content: null, embeds: [] }
 }
 export function feedback(title: string, body: string, row?: ActionRowBuilder<ButtonBuilder>) {
-    const panel = new ContainerBuilder()
-        .setAccentColor(0x818cf8)
-        .addTextDisplayComponents(text('### ' + title + '\n' + body))
-    if (row) panel.addActionRowComponents(row)
-    return {
-        flags: MessageFlags.IsComponentsV2 as const,
-        components: [panel],
-        allowedMentions: { parse: [] }
-    }
+    const tone = row
+        ? 'confirmation'
+        : /^(已完成|已發布|已參加|已退出)/.test(title)
+          ? 'success'
+          : /^(無法|不符合|查無|暫時)/.test(title)
+            ? 'warning'
+            : 'info'
+    const payload = paperCard('### ' + title + '\n' + body, tone)
+    if (row) payload.components[0]!.addActionRowComponents(row)
+    return payload
 }
 
 export function winnerPages(winners: string[]) {

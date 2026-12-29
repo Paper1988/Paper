@@ -1,3 +1,4 @@
+import { paperMessage } from '@/Systems/UI/PaperMessage.js'
 import { dashboardLink } from '@/Systems/GiveawayPanel.js'
 import type { SubCommandType } from '@/typings/command.js'
 import {
@@ -17,10 +18,15 @@ export default {
     subCommand: 'giveaway.menu',
     async execute(interaction: ChatInputCommandInteraction) {
         if (!interaction.memberPermissions?.has(PermissionsBitField.Flags.ManageGuild)) {
-            return interaction.reply({
-                content: '你需要「管理伺服器」權限才能管理抽獎活動。',
-                flags: MessageFlags.Ephemeral
-            })
+            return interaction.reply(
+                paperMessage(
+                    {
+                        content: '你需要「管理伺服器」權限才能管理抽獎活動。',
+                        flags: MessageFlags.Ephemeral
+                    },
+                    'warning'
+                )
+            )
         }
 
         const panel = new ContainerBuilder()

@@ -1,3 +1,4 @@
+import { paperMessage, paperEdit } from '@/Systems/UI/PaperMessage.js'
 import {
     Message,
     User,
@@ -64,11 +65,16 @@ export class MeetingService {
             const embed = await MeetingRenderer.renderMeetingEmbed(meeting)
             const components = MeetingRenderer.buildMeetingComponents(meeting)
 
-            const message = (await interaction.followUp({
-                embeds: [embed],
-                components,
-                fetchReply: true
-            })) as Message
+            const message = (await interaction.followUp(
+                paperMessage(
+                    {
+                        embeds: [embed],
+                        components,
+                        fetchReply: true
+                    },
+                    'info'
+                )
+            )) as Message
 
             // Update meeting with message ID
             await MeetingRepository.updateMeeting(meeting.meetingId, {
@@ -79,12 +85,17 @@ export class MeetingService {
         } catch (error) {
             console.error('Error creating meeting:', error)
 
-            const errorMessage = error instanceof Error ? error.message : '建立會議時發生未知錯誤'
+            const errorMessage = '建立會議時發生未知錯誤'
 
-            await interaction.followUp({
-                content: `❌ ${errorMessage}`,
-                ephemeral: true
-            })
+            await interaction.followUp(
+                paperMessage(
+                    {
+                        content: `${errorMessage}`,
+                        ephemeral: true
+                    },
+                    'error'
+                )
+            )
 
             return null
         }
@@ -118,19 +129,29 @@ export class MeetingService {
             // Update the message
             await this.updateMeetingMessage(interaction, updatedMeeting)
 
-            await interaction.followUp({
-                content: `✅ ${MEETING_STRINGS.MESSAGES.MEETING_STARTED}`,
-                ephemeral: true
-            })
+            await interaction.followUp(
+                paperMessage(
+                    {
+                        content: `${MEETING_STRINGS.MESSAGES.MEETING_STARTED}`,
+                        ephemeral: true
+                    },
+                    'success'
+                )
+            )
         } catch (error) {
             console.error('Error starting meeting:', error)
 
-            const errorMessage = error instanceof Error ? error.message : '開始會議時發生錯誤'
+            const errorMessage = '開始會議時發生錯誤'
 
-            await interaction.followUp({
-                content: `❌ ${errorMessage}`,
-                ephemeral: true
-            })
+            await interaction.followUp(
+                paperMessage(
+                    {
+                        content: `${errorMessage}`,
+                        ephemeral: true
+                    },
+                    'error'
+                )
+            )
         }
     }
 
@@ -173,19 +194,29 @@ export class MeetingService {
             // Update the message
             await this.updateMeetingMessage(interaction, updatedMeeting)
 
-            await interaction.followUp({
-                content: `✅ ${MEETING_STRINGS.MESSAGES.MEETING_ENDED}`,
-                ephemeral: true
-            })
+            await interaction.followUp(
+                paperMessage(
+                    {
+                        content: `${MEETING_STRINGS.MESSAGES.MEETING_ENDED}`,
+                        ephemeral: true
+                    },
+                    'success'
+                )
+            )
         } catch (error) {
             console.error('Error ending meeting:', error)
 
-            const errorMessage = error instanceof Error ? error.message : '結束會議時發生錯誤'
+            const errorMessage = '結束會議時發生錯誤'
 
-            await interaction.followUp({
-                content: `❌ ${errorMessage}`,
-                ephemeral: true
-            })
+            await interaction.followUp(
+                paperMessage(
+                    {
+                        content: `${errorMessage}`,
+                        ephemeral: true
+                    },
+                    'error'
+                )
+            )
         }
     }
 
@@ -276,12 +307,17 @@ export class MeetingService {
         } catch (error) {
             console.error('Error creating poll:', error)
 
-            const errorMessage = error instanceof Error ? error.message : '建立投票時發生錯誤'
+            const errorMessage = '建立投票時發生錯誤'
 
-            await interaction.followUp({
-                content: `❌ ${errorMessage}`,
-                ephemeral: true
-            })
+            await interaction.followUp(
+                paperMessage(
+                    {
+                        content: `${errorMessage}`,
+                        ephemeral: true
+                    },
+                    'error'
+                )
+            )
 
             return null
         }
@@ -308,10 +344,15 @@ export class MeetingService {
             // Cast the vote
             await PollRepository.upsertVote(pollId, interaction.user.id, vote)
 
-            await interaction.followUp({
-                content: `✅ ${MEETING_STRINGS.MESSAGES.VOTE_CAST}`,
-                ephemeral: true
-            })
+            await interaction.followUp(
+                paperMessage(
+                    {
+                        content: `${MEETING_STRINGS.MESSAGES.VOTE_CAST}`,
+                        ephemeral: true
+                    },
+                    'success'
+                )
+            )
 
             // Update related meeting embed if applicable
             if (poll.meetingId) {
@@ -323,12 +364,17 @@ export class MeetingService {
         } catch (error) {
             console.error('Error casting vote:', error)
 
-            const errorMessage = error instanceof Error ? error.message : '投票時發生錯誤'
+            const errorMessage = '投票時發生錯誤'
 
-            await interaction.followUp({
-                content: `❌ ${errorMessage}`,
-                ephemeral: true
-            })
+            await interaction.followUp(
+                paperMessage(
+                    {
+                        content: `${errorMessage}`,
+                        ephemeral: true
+                    },
+                    'error'
+                )
+            )
         }
     }
 
@@ -382,10 +428,15 @@ export class MeetingService {
             const embed = await MeetingRenderer.renderMeetingEmbed(meeting, summary)
             const components = MeetingRenderer.buildMeetingComponents(meeting)
 
-            await message.edit({
-                embeds: [embed],
-                components
-            })
+            await message.edit(
+                paperEdit(
+                    {
+                        embeds: [embed],
+                        components
+                    },
+                    'info'
+                )
+            )
         } catch (error) {
             console.error('Error updating meeting message:', error)
         }
@@ -405,10 +456,15 @@ export class MeetingService {
         const meeting = await MeetingRepository.getMeetingById(meetingId)
 
         if (!meeting) {
-            await interaction.followUp({
-                content: `❌ ${MEETING_STRINGS.MESSAGES.MEETING_NOT_FOUND}`,
-                ephemeral: true
-            })
+            await interaction.followUp(
+                paperMessage(
+                    {
+                        content: `${MEETING_STRINGS.MESSAGES.MEETING_NOT_FOUND}`,
+                        ephemeral: true
+                    },
+                    'error'
+                )
+            )
             return null
         }
 
@@ -417,10 +473,15 @@ export class MeetingService {
             meeting.guildId !== interaction.guildId ||
             meeting.channelId !== interaction.channelId
         ) {
-            await interaction.followUp({
-                content: '❌ 無法在此頻道存取該會議',
-                ephemeral: true
-            })
+            await interaction.followUp(
+                paperMessage(
+                    {
+                        content: '無法在此頻道存取該會議',
+                        ephemeral: true
+                    },
+                    'error'
+                )
+            )
             return null
         }
 

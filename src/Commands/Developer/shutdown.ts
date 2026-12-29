@@ -1,7 +1,7 @@
+import { confirmationRow } from '@/Systems/UI/PaperConfirmation.js'
+import { paperMessage, paperEdit } from '@/Systems/UI/PaperMessage.js'
 import {
-    ActionRowBuilder,
-    ButtonBuilder,
-    ButtonStyle,
+    ComponentType,
     ChatInputCommandInteraction,
     EmbedBuilder,
     MessageFlags,
@@ -28,50 +28,49 @@ export default {
 
         const ownerId = interaction.user.id
         const expiresAt = Date.now() + CONFIRM_TIMEOUT_MS
-        const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
-            new ButtonBuilder()
-                .setCustomId(`shutdown:confirm:${ownerId}:${expiresAt}`)
-                .setLabel('確認關機')
-                .setStyle(ButtonStyle.Danger),
-            new ButtonBuilder()
-                .setCustomId(`shutdown:cancel:${ownerId}:${expiresAt}`)
-                .setLabel('取消')
-                .setStyle(ButtonStyle.Secondary)
+        const row = confirmationRow(
+            `shutdown:confirm:${ownerId}:${expiresAt}`,
+            `shutdown:cancel:${ownerId}:${expiresAt}`,
+            '確認關機'
         )
 
-        await interaction.reply({
-            embeds: [confirmation],
-            components: [row],
-            flags: MessageFlags.Ephemeral
-        })
+        await interaction.reply(
+            paperMessage(
+                {
+                    embeds: [confirmation],
+                    components: [row],
+                    flags: MessageFlags.Ephemeral
+                },
+                'confirmation'
+            )
+        )
 
         setTimeout(async () => {
             try {
                 const reply = await interaction.fetchReply()
-                if (reply.components.length === 0) return
+                if (
+                    !reply.components.some(
+                        (component) => component.type === ComponentType.ActionRow
+                    )
+                ) {
+                    return
+                }
+                for (const button of row.components) button.setDisabled(true)
 
-                await interaction.editReply({
-                    embeds: [
-                        new EmbedBuilder()
-                            .setColor(0xa3a3a3)
-                            .setTitle('確認已逾時')
-                            .setDescription('沒有執行關機，Paper 會繼續運作。')
-                    ],
-                    components: [
-                        new ActionRowBuilder<ButtonBuilder>().addComponents(
-                            new ButtonBuilder()
-                                .setCustomId(`shutdown:confirm:${ownerId}:${expiresAt}`)
-                                .setLabel('確認關機')
-                                .setStyle(ButtonStyle.Danger)
-                                .setDisabled(true),
-                            new ButtonBuilder()
-                                .setCustomId(`shutdown:cancel:${ownerId}:${expiresAt}`)
-                                .setLabel('取消')
-                                .setStyle(ButtonStyle.Secondary)
-                                .setDisabled(true)
-                        )
-                    ]
-                })
+                await interaction.editReply(
+                    paperEdit(
+                        {
+                            embeds: [
+                                new EmbedBuilder()
+                                    .setColor(0xa3a3a3)
+                                    .setTitle('確認已逾時')
+                                    .setDescription('沒有執行關機，Paper 會繼續運作。')
+                            ],
+                            components: [row]
+                        },
+                        'warning'
+                    )
+                )
             } catch {
                 // The interaction may have expired or the message may have been deleted.
             }

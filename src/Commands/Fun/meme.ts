@@ -1,18 +1,16 @@
+import { paperCard } from '@/Systems/UI/PaperMessage.js'
 import {
     ActionRowBuilder,
     ButtonBuilder,
     ButtonStyle,
     ChatInputCommandInteraction,
-    ContainerBuilder,
     MediaGalleryBuilder,
     MediaGalleryItemBuilder,
     MessageFlags,
-    SlashCommandBuilder,
-    TextDisplayBuilder
+    SlashCommandBuilder
 } from 'discord.js'
 
 const API_URL = 'https://memes.tw/wtf/api'
-const ACCENT_COLOR = 0xa3a3a3
 
 interface Meme {
     id?: number
@@ -23,12 +21,6 @@ interface Meme {
     total_like_count?: number
     contest?: { name?: string }
     hashtag?: string
-}
-
-function createMessage(content: string) {
-    return new ContainerBuilder()
-        .setAccentColor(ACCENT_COLOR)
-        .addTextDisplayComponents(new TextDisplayBuilder().setContent(content))
 }
 
 function isHttpUrl(value: unknown): value is string {
@@ -67,7 +59,9 @@ export default {
         ),
     async execute(interaction: ChatInputCommandInteraction) {
         await interaction.reply({
-            components: [createMessage('# 梗圖倉庫\n正在翻找今日的快樂來源…')],
+            components: [
+                paperCard('# 梗圖倉庫\n正在翻找今日的快樂來源…', 'loading').components[0]!
+            ],
             flags: MessageFlags.IsComponentsV2
         })
 
@@ -89,7 +83,10 @@ export default {
             if (candidates.length === 0) {
                 await interaction.editReply({
                     components: [
-                        createMessage('# 暫時沒有梗圖\n這個分類目前沒有可用的圖片，請稍後再試。')
+                        paperCard(
+                            '# 暫時沒有梗圖\n這個分類目前沒有可用的圖片，請稍後再試。',
+                            'warning'
+                        ).components[0]!
                     ]
                 })
                 return
@@ -108,7 +105,10 @@ export default {
                 .filter(Boolean)
                 .join('\n')
 
-            const container = createMessage(`# ${title}\n${details || '來自梗圖倉庫的隨機投稿。'}`)
+            const container = paperCard(
+                `# ${title}\n${details || '來自梗圖倉庫的隨機投稿。'}`,
+                'neutral'
+            ).components[0]!
             container.addMediaGalleryComponents(
                 new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(meme.src!))
             )
@@ -128,7 +128,10 @@ export default {
         } catch (error) {
             console.error('[meme] Failed to fetch meme:', error)
             await interaction.editReply({
-                components: [createMessage('# 梗圖暫時失聯\n梗圖倉庫目前無法回應，請稍後再試。')]
+                components: [
+                    paperCard('# 梗圖暫時失聯\n梗圖倉庫目前無法回應，請稍後再試。', 'error')
+                        .components[0]!
+                ]
             })
         }
     }

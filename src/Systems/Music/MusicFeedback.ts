@@ -1,5 +1,7 @@
+import { sendPrivate } from '@/Systems/UI/PaperInteraction.js'
+import { paperCard } from '@/Systems/UI/PaperMessage.js'
 import { musicColors } from '@/Systems/Music/MusicPresentation.js'
-import { ContainerBuilder, MessageFlags, type RepliableInteraction } from 'discord.js'
+import { MessageFlags, type RepliableInteraction } from 'discord.js'
 import emojis from '@/libs/emoji/emoji.js'
 import { Logger } from '@/libs/utils/logger.js'
 import { MusicFailure } from './MusicOperation.js'
@@ -77,14 +79,7 @@ export function volumeIssue(result: { status: number; message: string }) {
 
 export function feedback({ kind, message }: MusicIssue, customIcon?: string) {
     const [icon, accent] = styles[kind]
-    const card = new ContainerBuilder()
-        .setAccentColor(accent)
-        .addTextDisplayComponents((t) => t.setContent((customIcon ?? icon) + ' | ' + message))
-    return {
-        flags: MessageFlags.IsComponentsV2 as const,
-        allowedMentions: { parse: [] },
-        components: [card]
-    }
+    return paperCard(message, 'info', customIcon ?? icon, accent)
 }
 
 export const success = (message: string, icon?: string) => feedback(issue(message, 'success'), icon)
@@ -109,15 +104,5 @@ export async function sendMusicError(i: RepliableInteraction, problem: MusicIssu
     }
     reported.add(i)
     const payload = feedback(problem)
-    const privateReply = {
-        ...payload,
-        flags: [MessageFlags.IsComponentsV2, MessageFlags.Ephemeral] as const
-    }
-    if (!i.deferred && !i.replied) {
-        await i.reply(privateReply)
-        return
-    }
-    // deferUpdate can refer to the public controller. Only edit a private original.
-    if (i.ephemeral === true && (!i.replied || pending.delete(i))) await i.editReply(payload)
-    else await i.followUp(privateReply)
+    await sendPrivate(i, payload, pending.delete(i))
 }

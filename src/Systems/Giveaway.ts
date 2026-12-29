@@ -1,3 +1,4 @@
+import { paperMessage } from '@/Systems/UI/PaperMessage.js'
 import { archiveFinished, event } from './GiveawayInsights.js'
 import { publishDue } from './GiveawayPlanner.js'
 import { giveawayChanged } from '@/Systems/GiveawayEvents.js'
@@ -233,10 +234,19 @@ export class GiveawayService {
             if (giveaway.rerolling) {
                 for (const page of winnerPages(winners)) {
                     await message
-                        .reply({
-                            content: page.content,
-                            allowedMentions: { parse: [], users: page.users, repliedUser: false }
-                        })
+                        .reply(
+                            paperMessage(
+                                {
+                                    content: page.content,
+                                    allowedMentions: {
+                                        parse: [],
+                                        users: page.users,
+                                        repliedUser: false
+                                    }
+                                },
+                                'success'
+                            )
+                        )
                         .catch(console.error)
                 }
             }

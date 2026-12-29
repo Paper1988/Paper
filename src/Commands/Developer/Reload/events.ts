@@ -1,3 +1,4 @@
+import { paperEdit } from '@/Systems/UI/PaperMessage.js'
 import type { PaperClient } from '@/Structures/classes/PaperClient.js'
 import { loadEvents } from '@/Structures/Handlers/eventHandler.js'
 import type { SubCommandType } from '@/typings/command.js'
@@ -11,8 +12,13 @@ export default {
 
         await loadEvents(client)
 
-        await interaction.editReply({
-            content: '<:correct:1265560254708711467> | 成功載入Events!'
-        })
+        await interaction.editReply(
+            paperEdit(
+                {
+                    content: '<:correct:1265560254708711467> | 成功載入Events!'
+                },
+                'success'
+            )
+        )
     }
 } as SubCommandType

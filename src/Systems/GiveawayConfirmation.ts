@@ -1,14 +1,9 @@
+import { confirmationRow } from '@/Systems/UI/PaperConfirmation.js'
 import { actorFor, scopeFor } from '@/Systems/GiveawayPermissions.js'
 import type { PaperClient } from '@/Structures/classes/PaperClient.js'
 import Giveaway from '@/Structures/Schemas/Giveaway.js'
 import { feedback } from './GiveawayPanel.js'
-import {
-    ActionRowBuilder,
-    ButtonBuilder,
-    ButtonStyle,
-    MessageFlags,
-    type ButtonInteraction
-} from 'discord.js'
+import { MessageFlags, type ButtonInteraction } from 'discord.js'
 
 export async function confirmDraw(i: ButtonInteraction, client: PaperClient, op: 'end' | 'reroll') {
     const [, target, revision] = i.customId.split('/')
@@ -34,17 +29,12 @@ export async function confirmDraw(i: ButtonInteraction, client: PaperClient, op:
                 hasError: { $ne: true }
             })
             if (!g || (reroll && !g.participants.length)) return fail()
-            const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
-                new ButtonBuilder()
-                    .setCustomId(
-                        'giveaway-' + op + '/' + g.messageId + '/' + (g.updatedAt?.getTime() ?? 0)
-                    )
-                    .setLabel('確認' + label)
-                    .setStyle(ButtonStyle.Danger),
-                new ButtonBuilder()
-                    .setCustomId('giveaway-' + op + '/' + g.messageId + '/cancel')
-                    .setLabel('返回')
-                    .setStyle(ButtonStyle.Secondary)
+            const prefix = 'giveaway-' + op + '/' + g.messageId + '/'
+            const row = confirmationRow(
+                prefix + (g.updatedAt?.getTime() ?? 0),
+                prefix + 'cancel',
+                '確認' + label,
+                '返回'
             )
             return i.editReply(
                 feedback(

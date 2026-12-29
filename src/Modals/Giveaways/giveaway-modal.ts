@@ -1,3 +1,4 @@
+import { paperEdit } from '@/Systems/UI/PaperMessage.js'
 import { giveawayPanel, feedback } from '@/Systems/GiveawayPanel.js'
 import type { PaperClient } from '@/Structures/classes/PaperClient.js'
 import Giveaway from '@/Structures/Schemas/Giveaway.js'
@@ -60,7 +61,9 @@ export default {
 
         const channelId = interaction.customId.split('/')[1]
         if (!channelId) {
-            return interaction.editReply({ content: '無法辨識發布頻道，請重新建立抽獎。' })
+            return interaction.editReply(
+                paperEdit({ content: '無法辨識發布頻道，請重新建立抽獎。' }, 'warning')
+            )
         }
 
         const channel = await client.channels.fetch(channelId)
@@ -74,7 +77,9 @@ export default {
                 .permissionsFor(channel.guild.members.me)
                 ?.has(['ViewChannel', 'SendMessages', 'ReadMessageHistory'])
         ) {
-            return interaction.editReply({ content: '找不到指定的文字頻道，請重新建立抽獎。' })
+            return interaction.editReply(
+                paperEdit({ content: '找不到指定的文字頻道，請重新建立抽獎。' }, 'warning')
+            )
         }
 
         const prize = interaction.fields.getTextInputValue('prize').trim()
@@ -84,17 +89,24 @@ export default {
         const requirements = interaction.fields.getTextInputValue('requirements').trim()
 
         if (!prize) {
-            return interaction.editReply({ content: '請填寫獎品名稱。' })
+            return interaction.editReply(paperEdit({ content: '請填寫獎品名稱。' }, 'warning'))
         }
 
         if (!Number.isInteger(duration) || duration < 1 || duration > MAX_DURATION_MINUTES) {
-            return interaction.editReply({
-                content: '活動時間必須是 1 至 525600 分鐘之間的整數（最多一年）。'
-            })
+            return interaction.editReply(
+                paperEdit(
+                    {
+                        content: '活動時間必須是 1 至 525600 分鐘之間的整數（最多一年）。'
+                    },
+                    'warning'
+                )
+            )
         }
 
         if (!Number.isInteger(winners) || winners < 1 || winners > 100) {
-            return interaction.editReply({ content: '得獎人數必須是 1 至 100 之間的整數。' })
+            return interaction.editReply(
+                paperEdit({ content: '得獎人數必須是 1 至 100 之間的整數。' }, 'warning')
+            )
         }
 
         let requirementOptions: RequirementOptions
@@ -111,10 +123,17 @@ export default {
                 throw new Error('請使用此伺服器的身分組，每類最多 10 個，限定與排除不得重疊。')
             }
         } catch (error) {
-            return interaction.editReply({
-                content:
-                    error instanceof Error ? error.message : '參加條件格式不正確，請檢查後重試。'
-            })
+            return interaction.editReply(
+                paperEdit(
+                    {
+                        content:
+                            error instanceof Error
+                                ? error.message
+                                : '參加條件格式不正確，請檢查後重試。'
+                    },
+                    'warning'
+                )
+            )
         }
 
         const startAt = new Date()
@@ -170,15 +189,25 @@ export default {
             }
 
             if (giveawaySaved) {
-                return interaction.editReply({
-                    content: '抽獎已發布，但確認訊息發送失敗。活動仍可正常參加。'
-                })
+                return interaction.editReply(
+                    paperEdit(
+                        {
+                            content: '抽獎已發布，但確認訊息發送失敗。活動仍可正常參加。'
+                        },
+                        'error'
+                    )
+                )
             }
 
-            return interaction.editReply({
-                content:
-                    '建立抽獎時發生錯誤，請稍後再試。如果活動訊息已出現，請先查看進行中的活動清單。'
-            })
+            return interaction.editReply(
+                paperEdit(
+                    {
+                        content:
+                            '建立抽獎時發生錯誤，請稍後再試。如果活動訊息已出現，請先查看進行中的活動清單。'
+                    },
+                    'error'
+                )
+            )
         }
     }
 }

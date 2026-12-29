@@ -1,13 +1,7 @@
-import {
-    ChatInputCommandInteraction,
-    ContainerBuilder,
-    MessageFlags,
-    SlashCommandBuilder,
-    TextDisplayBuilder
-} from 'discord.js'
+import { paperCard } from '@/Systems/UI/PaperMessage.js'
+import { ChatInputCommandInteraction, MessageFlags, SlashCommandBuilder } from 'discord.js'
 
 const API_URL = 'https://v0.elegant.tw/'
-const ACCENT_COLOR = 0xa3a3a3
 
 const CATEGORIES: Record<number, string> = {
     1: '日本動漫',
@@ -29,12 +23,6 @@ interface ElegantQuoteResponse {
     author?: string | null
 }
 
-function createMessage(content: string) {
-    return new ContainerBuilder()
-        .setAccentColor(ACCENT_COLOR)
-        .addTextDisplayComponents(new TextDisplayBuilder().setContent(content))
-}
-
 export default {
     data: new SlashCommandBuilder()
         .setName('quote')
@@ -45,7 +33,9 @@ export default {
         .setDescriptionLocalization('ja', 'ランダムな名言を取得'),
     async execute(interaction: ChatInputCommandInteraction) {
         await interaction.reply({
-            components: [createMessage('# 今日語錄\n正在尋找一句值得收藏的話…')],
+            components: [
+                paperCard('# 今日語錄\n正在尋找一句值得收藏的話…', 'loading').components[0]!
+            ],
             flags: MessageFlags.IsComponentsV2
         })
 
@@ -76,11 +66,16 @@ export default {
                 '語錄來源 · [言雅 Elegant TW](https://elegant.tw/)'
             ].join('\n')
 
-            await interaction.editReply({ components: [createMessage(content)] })
+            await interaction.editReply({
+                components: [paperCard(content, 'neutral').components[0]!]
+            })
         } catch (error) {
             console.error('[quote] Failed to fetch quote:', error)
             await interaction.editReply({
-                components: [createMessage('# 語錄暫時失聯\n語錄服務目前無法回應，請稍後再試。')]
+                components: [
+                    paperCard('# 語錄暫時失聯\n語錄服務目前無法回應，請稍後再試。', 'error')
+                        .components[0]!
+                ]
             })
         }
     }

@@ -1,3 +1,4 @@
+import { paperMessage } from '@/Systems/UI/PaperMessage.js'
 import { MeetingRepository } from '@/Systems/MeetingRepository.js'
 import { TextChannel } from 'discord.js'
 import type { PaperClient } from '@/Structures/classes/PaperClient.js'
@@ -110,10 +111,15 @@ async function sendTimerNotification(
                 break
         }
 
-        await channel.send({
-            content: message,
-            allowedMentions: { parse: [] }
-        })
+        await channel.send(
+            paperMessage(
+                {
+                    content: message,
+                    allowedMentions: { parse: [] }
+                },
+                'info'
+            )
+        )
     } catch (error) {
         console.error('Error sending timer notification:', error)
     }

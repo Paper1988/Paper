@@ -1,3 +1,4 @@
+import { paperEdit } from '@/Systems/UI/PaperMessage.js'
 import emojis from '@/libs/emoji/emoji.js'
 import { getManagedChannel } from '@/Systems/TempVoice.js'
 import type { MenuType } from '@/typings/component.js'
@@ -13,10 +14,15 @@ export default {
 
         const targetId = interaction.values[0]!
         if (targetId === record.OwnerID || targetId === interaction.client.user.id) {
-            return await interaction.update({
-                content: `${emojis.warning} | 不能踢出這位成員!`,
-                components: []
-            })
+            return await interaction.update(
+                paperEdit(
+                    {
+                        content: `${emojis.warning} | 不能踢出這位成員!`,
+                        components: []
+                    },
+                    'warning'
+                )
+            )
         }
 
         // 禁止重新加入，否則踢出後馬上又能進來
@@ -26,9 +32,14 @@ export default {
             ?.voice.disconnect('被臨時頻道擁有者踢出')
             .catch(() => {})
 
-        return await interaction.update({
-            content: `${emojis.correct} | 已將 <@${targetId}> 踢出並禁止重新加入`,
-            components: []
-        })
+        return await interaction.update(
+            paperEdit(
+                {
+                    content: `${emojis.correct} | 已將 <@${targetId}> 踢出並禁止重新加入`,
+                    components: []
+                },
+                'success'
+            )
+        )
     }
 } satisfies MenuType

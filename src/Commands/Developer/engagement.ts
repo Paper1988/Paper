@@ -1,3 +1,4 @@
+import { paperEdit } from '@/Systems/UI/PaperMessage.js'
 import CommandUsage from '@/Structures/Schemas/commandUsage.js'
 import { ChatInputCommandInteraction, EmbedBuilder, SlashCommandBuilder } from 'discord.js'
 
@@ -148,7 +149,9 @@ export default {
         const commandPatterns = data.commandPatterns
 
         if (users.length === 0) {
-            return interaction.editReply('目前沒有用戶參與度資料。')
+            return interaction.editReply(
+                paperEdit({ content: '目前沒有用戶參與度資料。' }, 'warning')
+            )
         }
 
         // 計算參與度指標
@@ -300,7 +303,7 @@ export default {
             })
         }
 
-        await interaction.editReply({ embeds: [embed] })
+        await interaction.editReply(paperEdit({ embeds: [embed] }, 'info'))
     }
 }
 

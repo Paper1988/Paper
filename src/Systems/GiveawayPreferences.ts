@@ -1,3 +1,4 @@
+import { PaperFeedback } from '@/Systems/UI/PaperFeedback.js'
 import Settings from '@/Structures/Schemas/GiveawayNotification.js'
 import { feedback } from './GiveawayPanel.js'
 import {
@@ -18,7 +19,7 @@ export async function preferences(
     i: ButtonInteraction | ChatInputCommandInteraction,
     key?: keyof typeof options
 ) {
-    if (!i.guildId) return i.reply({ flags: MessageFlags.Ephemeral, content: '請在伺服器內設定。' })
+    if (!i.guildId) return PaperFeedback.notify(i, '請在伺服器內設定。', 'warning')
     if (i.isButton()) await i.deferUpdate()
     else await i.deferReply({ flags: MessageFlags.Ephemeral })
     const scope = { guildId: i.guildId, userId: i.user.id }

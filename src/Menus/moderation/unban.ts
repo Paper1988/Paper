@@ -1,3 +1,4 @@
+import { paperEdit } from '@/Systems/UI/PaperMessage.js'
 import type { PaperClient } from '@/Structures/classes/PaperClient.js'
 import type { MenuType } from '@/typings/component.js'
 import {
@@ -37,10 +38,15 @@ export default {
                     .setStyle(ButtonStyle.Secondary)
             )
 
-            await interaction.update({
-                embeds: [confirmationEmbed],
-                components: [buttons]
-            })
+            await interaction.update(
+                paperEdit(
+                    {
+                        embeds: [confirmationEmbed],
+                        components: [buttons]
+                    },
+                    'confirmation'
+                )
+            )
         }
     }
 } satisfies MenuType

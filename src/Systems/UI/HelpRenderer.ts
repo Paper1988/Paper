@@ -1,3 +1,4 @@
+import { pagination } from '@/Systems/UI/PaperPagination.js'
 import {
     ActionRowBuilder,
     ButtonBuilder,
@@ -146,23 +147,11 @@ function buildCommandButtons(
 
     const pageCount = Math.max(1, Math.ceil(commands.length / COMMANDS_PER_PAGE))
     if (pageCount > 1) {
-        const controls = new ActionRowBuilder<ButtonBuilder>()
-        controls.addComponents(
-            new ButtonBuilder()
-                .setCustomId(`helpPage:${category}:${Math.max(0, page - 1)}`)
-                .setLabel('上一頁')
-                .setStyle(ButtonStyle.Secondary)
-                .setDisabled(page <= 0),
-            new ButtonBuilder()
-                .setCustomId(`helpPageInfo:${category}:${page}`)
-                .setLabel(`第 ${page + 1} / ${pageCount} 頁`)
-                .setStyle(ButtonStyle.Secondary)
-                .setDisabled(true),
-            new ButtonBuilder()
-                .setCustomId(`helpPage:${category}:${Math.min(pageCount - 1, page + 1)}`)
-                .setLabel('下一頁')
-                .setStyle(ButtonStyle.Secondary)
-                .setDisabled(page >= pageCount - 1)
+        const controls = pagination(
+            page,
+            pageCount,
+            (n) => `helpPage:${category}:${n}`,
+            `helpPageInfo:${category}:${page}`
         )
         rows.push(controls)
     }

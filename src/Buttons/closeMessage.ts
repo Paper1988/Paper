@@ -1,3 +1,4 @@
+import { paperEdit } from '@/Systems/UI/PaperMessage.js'
 import { deleteMessageAfter } from '@/libs/utils/messageUtils.js'
 import type { ButtonType } from '@/typings/component.js'
 import { ButtonInteraction } from 'discord.js'
@@ -9,7 +10,7 @@ export default {
             await interaction.message.delete()
         } catch {
             await interaction
-                .update({ components: [], embeds: [], content: '訊息已關閉。' })
+                .update(paperEdit({ components: [], embeds: [], content: '訊息已關閉。' }, 'info'))
                 .then(deleteMessageAfter)
         }
     }

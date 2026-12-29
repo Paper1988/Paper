@@ -1,3 +1,4 @@
+import { paperMessage } from '@/Systems/UI/PaperMessage.js'
 import DB from '@/Structures/Schemas/AFKSystem.js'
 import type { PaperClient } from '@/Structures/classes/PaperClient.js'
 import { Logger } from '@/libs/utils/logger.js'
@@ -26,15 +27,20 @@ export default {
                         .exec()
                         .then(async (data) => {
                             if (data) {
-                                return await message.reply({
-                                    embeds: [
-                                        new EmbedBuilder()
-                                            .setColor('Red')
-                                            .setDescription(
-                                                `<:idle:1265560546212577352> | ${m} 已進入AFK模式\nAfk時間: <t:${data.Time}:R>\n **狀態**: ${data.Status}`
-                                            )
-                                    ]
-                                })
+                                return await message.reply(
+                                    paperMessage(
+                                        {
+                                            embeds: [
+                                                new EmbedBuilder()
+                                                    .setColor('Red')
+                                                    .setDescription(
+                                                        `<:idle:1265560546212577352> | ${m} 已進入AFK模式\nAfk時間: <t:${data.Time}:R>\n **狀態**: ${data.Status}`
+                                                    )
+                                            ]
+                                        },
+                                        'info'
+                                    )
+                                )
                             }
                         })
                 })

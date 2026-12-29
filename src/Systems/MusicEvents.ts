@@ -172,7 +172,7 @@ export function registerMusicEvents(client: PaperClient): void {
             } else {
                 msg = `${emojis.plus} | 已加入 [${track.title}](${track.uri}) - \`${MusicUtils.millisToDuration(track.duration)}\` 到佇列中`
             }
-            MusicUtils.sendQueueMessage(player, client, msg, 'Green')?.catch(console.error)
+            MusicUtils.sendQueueMessage(player, client, msg, 'success')?.catch(console.error)
         } catch (error) {
             MusicUtils.handleMusicError(error, client, player, '處理 queueAdd 事件時發生錯誤')
         }
@@ -183,9 +183,8 @@ export function registerMusicEvents(client: PaperClient): void {
         finish(player)
         try {
             Logger.error('Track 播放發生異常:', error.stack)
-            MusicUtils.handleMusicError(error, client, player, '播放歌曲時發生錯誤')
             const msg = `${emojis.outage} | 播放 [${track?.title ?? '未知歌曲'}] 時發生錯誤，已自動跳過`
-            await MusicUtils.sendQueueMessage(player, client, msg, 'Red')
+            await MusicUtils.sendQueueMessage(player, client, msg, 'error')
             if (!providerHandlesRecovery && music.isCurrent(player)) {
                 await music.skip(player.guildId)
             }

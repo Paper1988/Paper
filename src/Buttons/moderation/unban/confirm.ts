@@ -1,3 +1,4 @@
+import { paperEdit, paperMessage } from '@/Systems/UI/PaperMessage.js'
 import type { PaperClient } from '@/Structures/classes/PaperClient.js'
 import { deleteMessageAfter } from '@/libs/utils/messageUtils.js'
 import { sendModeratorLog } from '@/Systems/ModeratorLog.js'
@@ -9,31 +10,51 @@ export default {
         const [, memberId, requesterId] = interaction.customId.split('/')
 
         if (!interaction.inGuild() || !interaction.guild) {
-            return interaction.reply({
-                content: '此操作只能在伺服器內執行。',
-                flags: MessageFlags.Ephemeral
-            })
+            return interaction.reply(
+                paperMessage(
+                    {
+                        content: '此操作只能在伺服器內執行。',
+                        flags: MessageFlags.Ephemeral
+                    },
+                    'warning'
+                )
+            )
         }
 
         if (requesterId !== interaction.user.id) {
-            return interaction.reply({
-                content: '這個解除封鎖確認視窗不屬於你。',
-                flags: MessageFlags.Ephemeral
-            })
+            return interaction.reply(
+                paperMessage(
+                    {
+                        content: '這個解除封鎖確認視窗不屬於你。',
+                        flags: MessageFlags.Ephemeral
+                    },
+                    'warning'
+                )
+            )
         }
 
         if (!interaction.memberPermissions?.has(PermissionFlagsBits.BanMembers)) {
-            return interaction.reply({
-                content: '你目前沒有解除封鎖所需的權限。',
-                flags: MessageFlags.Ephemeral
-            })
+            return interaction.reply(
+                paperMessage(
+                    {
+                        content: '你目前沒有解除封鎖所需的權限。',
+                        flags: MessageFlags.Ephemeral
+                    },
+                    'warning'
+                )
+            )
         }
 
         if (!memberId) {
-            return interaction.reply({
-                content: '無法取得要解除封鎖的用戶 ID。',
-                flags: MessageFlags.Ephemeral
-            })
+            return interaction.reply(
+                paperMessage(
+                    {
+                        content: '無法取得要解除封鎖的用戶 ID。',
+                        flags: MessageFlags.Ephemeral
+                    },
+                    'warning'
+                )
+            )
         }
 
         try {
@@ -46,10 +67,15 @@ export default {
                     iconURL: client.user!.displayAvatarURL()
                 })
 
-            await interaction.update({
-                embeds: [processEmbed],
-                components: []
-            })
+            await interaction.update(
+                paperEdit(
+                    {
+                        embeds: [processEmbed],
+                        components: []
+                    },
+                    'loading'
+                )
+            )
 
             try {
                 const user = await client.users.fetch(memberId)
@@ -67,39 +93,61 @@ export default {
                         text: '你可以關閉這個視窗了'
                     })
 
-                await interaction.editReply({
-                    embeds: [finishedEmbed],
-                    components: []
-                })
+                await interaction.editReply(
+                    paperEdit(
+                        {
+                            embeds: [finishedEmbed],
+                            components: []
+                        },
+                        'success'
+                    )
+                )
             } catch (error: any) {
                 const errorEmbed = new EmbedBuilder()
                     .setColor('Red')
-                    .setDescription(`<:xmark:1265562550947545089> | 解除封鎖失敗: ${error.message}`)
+                    .setDescription(
+                        `<:xmark:1265562550947545089> | 解除封鎖失敗，請確認權限後再試。`
+                    )
                     .setFooter({
                         text: '請稍後再試'
                     })
 
-                await interaction.editReply({
-                    embeds: [errorEmbed],
-                    components: []
-                })
+                await interaction.editReply(
+                    paperEdit(
+                        {
+                            embeds: [errorEmbed],
+                            components: []
+                        },
+                        'error'
+                    )
+                )
             }
         } catch (error: any) {
             const errorEmbed = new EmbedBuilder()
                 .setColor('Red')
-                .setDescription(`<:xmark:1265562550947545089> | 發生錯誤: ${error.message}`)
+                .setDescription(`<:xmark:1265562550947545089> | 操作失敗，請稍後再試。`)
 
             if (interaction.replied || interaction.deferred) {
-                await interaction.followUp({
-                    embeds: [errorEmbed],
-                    flags: MessageFlags.Ephemeral
-                })
+                await interaction.followUp(
+                    paperMessage(
+                        {
+                            embeds: [errorEmbed],
+                            flags: MessageFlags.Ephemeral
+                        },
+                        'error'
+                    )
+                )
             } else {
                 await interaction
-                    .reply({
-                        embeds: [errorEmbed],
-                        flags: MessageFlags.Ephemeral
-                    })
+                    .reply(
+                        paperMessage(
+                            {
+                                embeds: [errorEmbed],
+                                flags: MessageFlags.Ephemeral
+                            },
+                            'error'
+                        )
+                    )
                     .then(deleteMessageAfter)
             }
         }
