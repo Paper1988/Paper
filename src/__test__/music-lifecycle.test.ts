@@ -509,23 +509,29 @@ describe('Music lifecycle ordering', () => {
         } as unknown as ChatInputCommandInteraction
         try {
             await panelCommand.execute(interaction, f.client)
-            assert.ok(reply.includes('https://example.com/dashboard/music?guildId=g'))
-            assert.ok(!reply.includes('discord.com/channels'))
+            const dashboard = 'https://example.com/dashboard/music?guildId=g'
+            const buttonUrls = () => {
+                const urls: string[] = []
+                JSON.parse(reply, (key, value) => {
+                    if (key === 'url') urls.push(value)
+                    return value
+                })
+                return urls
+            }
+            assert.deepEqual(buttonUrls(), [dashboard])
             f.start(f.create())
             await f.drain()
             f.sessions.clearProgressUpdater('g')
             await panelCommand.execute(interaction, f.client)
             assert.ok(f.sessions.peek('g')?.progressUpdater)
-            const urls: string[] = []
-            JSON.parse(reply, (key, value) => {
-                if (key === 'url') urls.push(value)
-                return value
-            })
-            assert.ok(urls.includes('https://discord.com/channels/g/text/controller'), reply)
+            assert.deepEqual(buttonUrls(), [
+                'https://discord.com/channels/g/text/controller',
+                dashboard
+            ])
             assert.equal(f.effects.filter((e) => e === 'send').length, 1)
             visible = false
             await panelCommand.execute(interaction, f.client)
-            assert.ok(!reply.includes('discord.com/channels'))
+            assert.deepEqual(buttonUrls(), [dashboard])
             assert.ok(reply.includes('沒有權限'))
         } finally {
             if (previous === undefined) delete process.env.PAPER_DASHBOARD_URL
