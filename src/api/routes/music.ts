@@ -182,7 +182,10 @@ export function registerMusicRoutes(
     // Batch playback status so the dashboard does not poll every guild queue.
     fastify.get(
         '/api/music/servers',
-        { preHandler: rateLimit(30, 60_000) },
+        {
+            config: { rateLimit: { max: 30, timeWindow: 60_000 } },
+            preHandler: rateLimit(30, 60_000)
+        },
         async (request, reply) => {
             const userId = request.headers['x-discord-id']
             if (typeof userId !== 'string' || !/^\d{17,20}$/.test(userId)) {
@@ -285,7 +288,7 @@ export function registerMusicRoutes(
 
     fastify.get<MusicParams>(
         '/api/guilds/:guildId/music/discover',
-        { preHandler: musicLimit() },
+        { config: { rateLimit: { max: 30, timeWindow: 60_000 } }, preHandler: musicLimit() },
         async (request, reply) => {
             const { guildId } = request.params
             const access = await authorizeMusicRequest(client, request, reply, guildId, 'read')
@@ -313,7 +316,7 @@ export function registerMusicRoutes(
     )
     fastify.get<MusicParams>(
         '/api/guilds/:guildId/music/favorites',
-        { preHandler: musicLimit() },
+        { config: { rateLimit: { max: 30, timeWindow: 60_000 } }, preHandler: musicLimit() },
         async (request, reply) => {
             const member = await getGuildMember(client, request, reply, request.params.guildId)
             if (!member) return
@@ -337,7 +340,7 @@ export function registerMusicRoutes(
     )
     fastify.post<MusicParams & { Body: { url?: string; ids?: unknown; name?: string } }>(
         '/api/guilds/:guildId/music/favorites',
-        { preHandler: musicLimit() },
+        { config: { rateLimit: { max: 30, timeWindow: 60_000 } }, preHandler: musicLimit() },
         async (request, reply) => {
             const access = await authorizeMusicRequest(
                 client,
@@ -374,7 +377,7 @@ export function registerMusicRoutes(
         }
     >(
         '/api/guilds/:guildId/music/reorder',
-        { preHandler: musicLimit() },
+        { config: { rateLimit: { max: 30, timeWindow: 60_000 } }, preHandler: musicLimit() },
         async (request, reply) => {
             const { guildId } = request.params
             return client.musicSessions.runExclusive(guildId, async () => {
@@ -468,7 +471,7 @@ export function registerMusicRoutes(
 
     fastify.post<MusicParams & { Body: { position?: number; playbackId?: string } }>(
         '/api/guilds/:guildId/music/seek',
-        { preHandler: musicLimit() },
+        { config: { rateLimit: { max: 30, timeWindow: 60_000 } }, preHandler: musicLimit() },
         async (request, reply) => {
             const started = Date.now()
             const { guildId } = request.params
@@ -550,7 +553,7 @@ export function registerMusicRoutes(
 
     fastify.post<MusicParams>(
         '/api/guilds/:guildId/music/skip',
-        { preHandler: musicLimit() },
+        { config: { rateLimit: { max: 30, timeWindow: 60_000 } }, preHandler: musicLimit() },
         async (request, reply) => {
             const { guildId } = request.params
             const access = await authorizeMusicRequest(client, request, reply, guildId, 'track')
@@ -567,7 +570,7 @@ export function registerMusicRoutes(
 
     fastify.post<MusicParams>(
         '/api/guilds/:guildId/music/pause',
-        { preHandler: musicLimit() },
+        { config: { rateLimit: { max: 30, timeWindow: 60_000 } }, preHandler: musicLimit() },
         async (request, reply) => {
             const { guildId } = request.params
             const access = await authorizeMusicRequest(client, request, reply, guildId, 'track')
@@ -586,7 +589,7 @@ export function registerMusicRoutes(
 
     fastify.post<MusicParams>(
         '/api/guilds/:guildId/music/resume',
-        { preHandler: musicLimit() },
+        { config: { rateLimit: { max: 30, timeWindow: 60_000 } }, preHandler: musicLimit() },
         async (request, reply) => {
             const { guildId } = request.params
             const access = await authorizeMusicRequest(client, request, reply, guildId, 'track')
@@ -605,7 +608,7 @@ export function registerMusicRoutes(
 
     fastify.post<MusicParams & { Body: { query?: string } }>(
         '/api/guilds/:guildId/music/search',
-        { preHandler: musicLimit() },
+        { config: { rateLimit: { max: 30, timeWindow: 60_000 } }, preHandler: musicLimit() },
         async (request, reply) => {
             const { guildId } = request.params
             if (!(await authorizeGuildMember(client, request, reply, guildId))) return
@@ -655,159 +658,170 @@ export function registerMusicRoutes(
                 continuing?: boolean
             }
         }
-    >('/api/guilds/:guildId/music/add', { preHandler: musicLimit() }, async (request, reply) => {
-        const { guildId } = request.params
-        const member = await getGuildMember(client, request, reply, guildId)
-        if (!member) return
-        const rawUrl = request.body?.url
-        const url = typeof rawUrl === 'string' ? rawUrl.trim() : ''
-        const { playlistId, offset = 0, revision, continuationChannel } = request.body ?? {}
-        if (
-            playlistId !== undefined &&
-            (typeof playlistId !== 'string' ||
-                !/^[a-f0-9]{24}$/i.test(playlistId) ||
-                !Number.isSafeInteger(offset) ||
-                offset < 0 ||
-                url)
-        ) {
-            return reply.code(400).send({ message: '播放清單參數無效。' })
-        }
-        if (playlistId === undefined && (!url || url.length > 2000)) {
-            return reply.code(400).send({ message: 'url 必須是 1 到 2000 字元的字串' })
-        }
-        const music = client.musicManager
-        if (!music) {
-            return reply.code(503).send({ message: '音樂服務尚未初始化' })
-        }
-
-        const voiceChannel = member.voice.channel
-        if (!voiceChannel || !voiceChannel.isVoiceBased()) {
-            return reply
-                .code(409)
-                .send({ message: '請先加入 Discord 語音頻道，再從 Dashboard 播放歌曲' })
-        }
-
-        const botMember = voiceChannel.guild.members.me
-        if (
-            !botMember ||
-            voiceChannel.type !== ChannelType.GuildVoice ||
-            !voiceChannel.joinable ||
-            !voiceChannel.speakable
-        ) {
-            return reply.code(403).send({ message: 'Paper 沒有加入或在這個語音頻道發言的權限' })
-        }
-
-        const existing = await music.getPlayer(guildId)
-        if (existing?.voiceChannelId && existing.voiceChannelId !== voiceChannel.id) {
-            return reply.code(409).send({
-                message: 'Paper 目前正在其他語音頻道播放，請先在該頻道使用或停止播放器'
-            })
-        }
-
-        try {
-            if (playlistId && offset > 0 && continuationChannel !== voiceChannel.id) {
-                return reply.code(409).send({ message: '語音頻道已變更，已停止加入清單。' })
+    >(
+        '/api/guilds/:guildId/music/add',
+        { config: { rateLimit: { max: 30, timeWindow: 60_000 } }, preHandler: musicLimit() },
+        async (request, reply) => {
+            const { guildId } = request.params
+            const member = await getGuildMember(client, request, reply, guildId)
+            if (!member) return
+            const rawUrl = request.body?.url
+            const url = typeof rawUrl === 'string' ? rawUrl.trim() : ''
+            const { playlistId, offset = 0, revision, continuationChannel } = request.body ?? {}
+            if (
+                playlistId !== undefined &&
+                (typeof playlistId !== 'string' ||
+                    !/^[a-f0-9]{24}$/i.test(playlistId) ||
+                    !Number.isSafeInteger(offset) ||
+                    offset < 0 ||
+                    url)
+            ) {
+                return reply.code(400).send({ message: '播放清單參數無效。' })
             }
-            const continuing = !!playlistId && offset > 0 && request.body.continuing === true
-            if (continuing && !existing) {
-                return reply.code(409).send({ message: '播放已結束，停止加入清單。' })
+            if (playlistId === undefined && (!url || url.length > 2000)) {
+                return reply.code(400).send({ message: 'url 必須是 1 到 2000 字元的字串' })
             }
-            const owned = playlistId
-                ? await loadOwnedPlaylist(music, member.id, playlistId, offset, revision)
-                : null
-            const result = owned ? null : await music.search({ query: url, requesterId: member.id })
-            if (result?.loadType === 'error') throw result.error ?? new Error('Search failed')
-            const batch = request.body.playlist === true
-            if (!owned && batch && result?.loadType !== 'playlist') {
-                return reply.code(409).send({ message: '無法載入播放清單，請重新搜尋' })
+            const music = client.musicManager
+            if (!music) {
+                return reply.code(503).send({ message: '音樂服務尚未初始化' })
             }
-            const tracks = owned?.tracks ?? (batch ? result!.tracks : result!.tracks.slice(0, 1))
-            const progress = owned
-                ? { ...owned.progress, continuationChannel: voiceChannel.id }
-                : undefined
-            const track = tracks[0]
-            if (!track && owned) {
-                return reply.send({ ok: true, addedCount: 0, started: false, progress })
-            }
-            if (!track) return reply.code(404).send({ message: '找不到歌曲' })
 
-            return await client.musicSessions.runExclusive(guildId, async () => {
-                const settings = existing ? null : await MusicRepository.fetchGuildSettings(guildId)
-                const checkVoice = () =>
-                    authorizeMusicRequest(client, request, reply, guildId, 'enqueue', {
-                        expectedChannel: voiceChannel.id
+            const voiceChannel = member.voice.channel
+            if (!voiceChannel || !voiceChannel.isVoiceBased()) {
+                return reply
+                    .code(409)
+                    .send({ message: '請先加入 Discord 語音頻道，再從 Dashboard 播放歌曲' })
+            }
+
+            const botMember = voiceChannel.guild.members.me
+            if (
+                !botMember ||
+                voiceChannel.type !== ChannelType.GuildVoice ||
+                !voiceChannel.joinable ||
+                !voiceChannel.speakable
+            ) {
+                return reply.code(403).send({ message: 'Paper 沒有加入或在這個語音頻道發言的權限' })
+            }
+
+            const existing = await music.getPlayer(guildId)
+            if (existing?.voiceChannelId && existing.voiceChannelId !== voiceChannel.id) {
+                return reply.code(409).send({
+                    message: 'Paper 目前正在其他語音頻道播放，請先在該頻道使用或停止播放器'
+                })
+            }
+
+            try {
+                if (playlistId && offset > 0 && continuationChannel !== voiceChannel.id) {
+                    return reply.code(409).send({ message: '語音頻道已變更，已停止加入清單。' })
+                }
+                const continuing = !!playlistId && offset > 0 && request.body.continuing === true
+                if (continuing && !existing) {
+                    return reply.code(409).send({ message: '播放已結束，停止加入清單。' })
+                }
+                const owned = playlistId
+                    ? await loadOwnedPlaylist(music, member.id, playlistId, offset, revision)
+                    : null
+                const result = owned
+                    ? null
+                    : await music.search({ query: url, requesterId: member.id })
+                if (result?.loadType === 'error') throw result.error ?? new Error('Search failed')
+                const batch = request.body.playlist === true
+                if (!owned && batch && result?.loadType !== 'playlist') {
+                    return reply.code(409).send({ message: '無法載入播放清單，請重新搜尋' })
+                }
+                const tracks =
+                    owned?.tracks ?? (batch ? result!.tracks : result!.tracks.slice(0, 1))
+                const progress = owned
+                    ? { ...owned.progress, continuationChannel: voiceChannel.id }
+                    : undefined
+                const track = tracks[0]
+                if (!track && owned) {
+                    return reply.send({ ok: true, addedCount: 0, started: false, progress })
+                }
+                if (!track) return reply.code(404).send({ message: '找不到歌曲' })
+
+                return await client.musicSessions.runExclusive(guildId, async () => {
+                    const settings = existing
+                        ? null
+                        : await MusicRepository.fetchGuildSettings(guildId)
+                    const checkVoice = () =>
+                        authorizeMusicRequest(client, request, reply, guildId, 'enqueue', {
+                            expectedChannel: voiceChannel.id
+                        })
+                    const checked = await checkVoice()
+                    if (!checked) return
+                    if (
+                        owned &&
+                        (checked.player?.playerId !== existing?.playerId ||
+                            (continuing &&
+                                (!checked.player ||
+                                    client.musicSessions.peek(guildId)?.ended ||
+                                    (!checked.player.currentTrack &&
+                                        !checked.player.playing &&
+                                        !checked.player.paused &&
+                                        !checked.player.queue.length))))
+                    ) {
+                        return reply.code(409).send({ message: '播放器已變更，停止加入清單。' })
+                    }
+                    const player = await music.getOrCreatePlayer({
+                        guildId,
+                        voiceChannelId: voiceChannel.id,
+                        textChannelId: voiceChannel.guild.systemChannelId ?? '',
+                        volume: settings?.volume,
+                        loop: settings?.repeatMode,
+                        stayConnected: settings?.stayConnected,
+                        autoPlay: settings?.autoplay
                     })
-                const checked = await checkVoice()
-                if (!checked) return
-                if (
-                    owned &&
-                    (checked.player?.playerId !== existing?.playerId ||
-                        (continuing &&
-                            (!checked.player ||
-                                client.musicSessions.peek(guildId)?.ended ||
-                                (!checked.player.currentTrack &&
-                                    !checked.player.playing &&
-                                    !checked.player.paused &&
-                                    !checked.player.queue.length))))
-                ) {
-                    return reply.code(409).send({ message: '播放器已變更，停止加入清單。' })
-                }
-                const player = await music.getOrCreatePlayer({
-                    guildId,
-                    voiceChannelId: voiceChannel.id,
-                    textChannelId: voiceChannel.guild.systemChannelId ?? '',
-                    volume: settings?.volume,
-                    loop: settings?.repeatMode,
-                    stayConnected: settings?.stayConnected,
-                    autoPlay: settings?.autoplay
+                    if (!(await checkVoice())) return
+                    await music.enqueue(guildId, tracks)
+                    const access = await checkVoice()
+                    if (!access) return
+                    const current = access.player
+                    const started =
+                        !!current &&
+                        current.playerId === player.playerId &&
+                        !current.currentTrack &&
+                        !current.playing &&
+                        !current.paused
+                    if (owned && !continuing) {
+                        void Playlist.updateOne(
+                            { _id: playlistId, userId: member.id },
+                            { $inc: { plays: 1 } },
+                            { timestamps: false }
+                        ).catch((error) => fastify.log.warn(error, '更新播放清單次數失敗'))
+                    }
+                    if (started) await music.play(guildId)
+                    const latest = await music.getPlayer(guildId)
+                    return reply.send({
+                        ok: true,
+                        started,
+                        addedCount: tracks.length,
+                        progress,
+                        track: {
+                            title: track.title,
+                            url: track.uri,
+                            duration: track.duration,
+                            thumbnail: track.artworkUrl,
+                            author: track.author
+                        },
+                        queueLength: latest?.queue.length ?? 0
+                    })
                 })
-                if (!(await checkVoice())) return
-                await music.enqueue(guildId, tracks)
-                const access = await checkVoice()
-                if (!access) return
-                const current = access.player
-                const started =
-                    !!current &&
-                    current.playerId === player.playerId &&
-                    !current.currentTrack &&
-                    !current.playing &&
-                    !current.paused
-                if (owned && !continuing) {
-                    void Playlist.updateOne(
-                        { _id: playlistId, userId: member.id },
-                        { $inc: { plays: 1 } },
-                        { timestamps: false }
-                    ).catch((error) => fastify.log.warn(error, '更新播放清單次數失敗'))
+            } catch (error) {
+                if (error instanceof MusicFailure) {
+                    return reply
+                        .code(error.status)
+                        .send({ code: error.code, message: error.message })
                 }
-                if (started) await music.play(guildId)
-                const latest = await music.getPlayer(guildId)
-                return reply.send({
-                    ok: true,
-                    started,
-                    addedCount: tracks.length,
-                    progress,
-                    track: {
-                        title: track.title,
-                        url: track.uri,
-                        duration: track.duration,
-                        thumbnail: track.artworkUrl,
-                        author: track.author
-                    },
-                    queueLength: latest?.queue.length ?? 0
-                })
-            })
-        } catch (error) {
-            if (error instanceof MusicFailure) {
-                return reply.code(error.status).send({ code: error.code, message: error.message })
+                fastify.log.error(error, '加入歌曲失敗')
+                return reply.code(502).send({ message: '加入歌曲失敗，請稍後再試' })
             }
-            fastify.log.error(error, '加入歌曲失敗')
-            return reply.code(502).send({ message: '加入歌曲失敗，請稍後再試' })
         }
-    })
+    )
 
     fastify.get<MusicLyricsParams>(
         '/api/guilds/:guildId/music/lyrics',
-        { preHandler: musicLimit() },
+        { config: { rateLimit: { max: 30, timeWindow: 60_000 } }, preHandler: musicLimit() },
         async (request, reply) => {
             const { guildId } = request.params
             if (!(await authorizeGuildMember(client, request, reply, guildId))) return
@@ -894,7 +908,7 @@ export function registerMusicRoutes(
 
     fastify.post<MusicParams>(
         '/api/guilds/:guildId/music/previous',
-        { preHandler: musicLimit() },
+        { config: { rateLimit: { max: 30, timeWindow: 60_000 } }, preHandler: musicLimit() },
         async (request, reply) => {
             const { guildId } = request.params
             const access = await authorizeMusicRequest(client, request, reply, guildId, 'player')
@@ -913,7 +927,7 @@ export function registerMusicRoutes(
 
     fastify.put<MusicParams & { Body: { volume?: number } }>(
         '/api/guilds/:guildId/music/volume',
-        { preHandler: musicLimit() },
+        { config: { rateLimit: { max: 30, timeWindow: 60_000 } }, preHandler: musicLimit() },
         async (request, reply) => {
             const { guildId } = request.params
             return updateVolume(request, reply, guildId, request.body?.volume)
@@ -922,7 +936,7 @@ export function registerMusicRoutes(
 
     fastify.put<MusicParams & { Body: { mode?: string } }>(
         '/api/guilds/:guildId/music/loop',
-        { preHandler: musicLimit() },
+        { config: { rateLimit: { max: 30, timeWindow: 60_000 } }, preHandler: musicLimit() },
         async (request, reply) => {
             const { guildId } = request.params
             const access = await authorizeMusicRequest(client, request, reply, guildId, 'player')
@@ -940,7 +954,7 @@ export function registerMusicRoutes(
 
     fastify.post<MusicParams>(
         '/api/guilds/:guildId/music/shuffle',
-        { preHandler: musicLimit() },
+        { config: { rateLimit: { max: 30, timeWindow: 60_000 } }, preHandler: musicLimit() },
         async (request, reply) => {
             const { guildId } = request.params
             const access = await authorizeMusicRequest(client, request, reply, guildId, 'player')
@@ -959,7 +973,7 @@ export function registerMusicRoutes(
 
     fastify.put<MusicParams & { Body: { enabled?: boolean } }>(
         '/api/guilds/:guildId/music/autoplay',
-        { preHandler: musicLimit() },
+        { config: { rateLimit: { max: 30, timeWindow: 60_000 } }, preHandler: musicLimit() },
         async (request, reply) => {
             const { guildId } = request.params
             const access = await authorizeMusicRequest(client, request, reply, guildId, 'player')
@@ -977,7 +991,7 @@ export function registerMusicRoutes(
 
     fastify.post<MusicParams & { Body: { action?: string; value?: unknown; playbackId?: string } }>(
         '/api/guilds/:guildId/music/control',
-        { preHandler: musicLimit() },
+        { config: { rateLimit: { max: 30, timeWindow: 60_000 } }, preHandler: musicLimit() },
         async (request, reply) => {
             const started = Date.now()
             const { guildId } = request.params
@@ -1104,7 +1118,7 @@ export function registerMusicRoutes(
 
     fastify.delete<MusicParams>(
         '/api/guilds/:guildId/music/queue',
-        { preHandler: musicLimit() },
+        { config: { rateLimit: { max: 30, timeWindow: 60_000 } }, preHandler: musicLimit() },
         async (request, reply) => {
             const { guildId } = request.params
             const access = await authorizeMusicRequest(client, request, reply, guildId, 'player')

@@ -1,3 +1,4 @@
+import fastifyRateLimit from '@fastify/rate-limit'
 import { registerAnnouncements } from './routes/announcements.js'
 import { timingSafeEqual } from 'node:crypto'
 import type { PaperClient } from '@/Structures/classes/PaperClient.js'
@@ -18,10 +19,23 @@ export class ApiServer {
         this.setupCors()
         this.setupAuthentication()
         const rateLimit = createRateLimiter()
-        registerAnnouncements(this.fastify, client, rateLimit)
-        registerCoreRoutes(this.fastify, client, rateLimit)
-        registerGiveawayRoutes(this.fastify, client, rateLimit)
-        registerMusicRoutes(this.fastify, client, rateLimit)
+        // Authenticate before trusting the forwarded identity. Keep the shared bounded
+        // preHandler as a second guard across methods and per-route LRU evictions.
+        void this.fastify.register(fastifyRateLimit, {
+            global: false,
+            cache: 1000,
+            keyGenerator: (req) => {
+                const id = req.headers['x-discord-id']
+                return typeof id === 'string' && /^\d{17,20}$/.test(id) ? id : req.ip
+            },
+            errorResponseBuilder: () => ({ statusCode: 429, message: '請求過於頻繁，請稍後再試' })
+        })
+        void this.fastify.register(async (app) => {
+            registerAnnouncements(app, client, rateLimit)
+            registerCoreRoutes(app, client, rateLimit)
+            registerGiveawayRoutes(app, client, rateLimit)
+            registerMusicRoutes(app, client, rateLimit)
+        })
     }
 
     private setupCors() {

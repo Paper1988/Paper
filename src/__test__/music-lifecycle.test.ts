@@ -1,5 +1,5 @@
 import MusicDB from '../Structures/Schemas/MusicDB.js'
-import { runMusicAction } from '../Systems/Music/MusicActions.js'
+import { applyAction, runMusicAction } from '../Systems/Music/MusicActions.js'
 import panelCommand from '../Commands/System/Music/panel.js'
 import {
     MessageFlags,
@@ -516,7 +516,12 @@ describe('Music lifecycle ordering', () => {
             f.sessions.clearProgressUpdater('g')
             await panelCommand.execute(interaction, f.client)
             assert.ok(f.sessions.peek('g')?.progressUpdater)
-            assert.ok(reply.includes('https://discord.com/channels/g/text/controller'), reply)
+            const urls: string[] = []
+            JSON.parse(reply, (key, value) => {
+                if (key === 'url') urls.push(value)
+                return value
+            })
+            assert.ok(urls.includes('https://discord.com/channels/g/text/controller'), reply)
             assert.equal(f.effects.filter((e) => e === 'send').length, 1)
             visible = false
             await panelCommand.execute(interaction, f.client)
@@ -823,4 +828,25 @@ describe('Music lifecycle ordering', () => {
         assert.equal(f.effects.filter((e) => e === 'destroy').length, 1)
         assert.equal(f.sessions.peek('g'), undefined)
     })
+})
+
+it('rejects unsupported playback actions without invoking manager methods', async () => {
+    let called = false
+    const client = {
+        musicManager: {
+            isCurrent: () => true,
+            initialize: () => {
+                called = true
+            }
+        }
+    }
+    await assert.rejects(
+        applyAction(
+            client as unknown as Parameters<typeof applyAction>[0],
+            { guildId: 'g' } as Parameters<typeof applyAction>[1],
+            'initialize' as Parameters<typeof applyAction>[2]
+        ),
+        /不支援/
+    )
+    assert.equal(called, false)
 })

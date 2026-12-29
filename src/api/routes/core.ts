@@ -46,7 +46,10 @@ export function registerCoreRoutes(
 
     fastify.get<{ Querystring: { hours?: string } }>(
         '/api/bot-status/history',
-        { preHandler: rateLimit(60, 60_000) },
+        {
+            config: { rateLimit: { max: 60, timeWindow: 60_000 } },
+            preHandler: rateLimit(60, 60_000)
+        },
         async (request, reply) => {
             const hours = request.query.hours === undefined ? 24 : Number(request.query.hours)
             if (!Number.isInteger(hours) || hours < 1 || hours > 168) {
@@ -77,7 +80,10 @@ export function registerCoreRoutes(
 
     fastify.get(
         '/api/guilds',
-        { preHandler: rateLimit(20, 60_000) },
+        {
+            config: { rateLimit: { max: 20, timeWindow: 60_000 } },
+            preHandler: rateLimit(20, 60_000)
+        },
         async (request: FastifyRequest, reply) => {
             if (!client.isReady()) {
                 return reply.code(503).send({ message: 'Bot is not ready yet.' })
@@ -190,7 +196,10 @@ export function registerCoreRoutes(
 
     fastify.get(
         '/api/guilds/:guildId',
-        { preHandler: rateLimit(30, 60_000) },
+        {
+            config: { rateLimit: { max: 30, timeWindow: 60_000 } },
+            preHandler: rateLimit(30, 60_000)
+        },
         async (request: FastifyRequest<{ Params: { guildId: string } }>, reply) => {
             const { guildId } = request.params
             if (!(await authorizeGuildManager(client, request, reply, guildId))) return
@@ -218,7 +227,10 @@ export function registerCoreRoutes(
 
     fastify.get(
         '/api/guilds/:guildId/config',
-        { preHandler: rateLimit(30, 60_000) },
+        {
+            config: { rateLimit: { max: 30, timeWindow: 60_000 } },
+            preHandler: rateLimit(30, 60_000)
+        },
         async (request: FastifyRequest<{ Params: { guildId: string } }>, reply) => {
             const { guildId } = request.params
             if (!(await authorizeGuildManager(client, request, reply, guildId))) return
@@ -239,7 +251,10 @@ export function registerCoreRoutes(
 
     fastify.put(
         '/api/guilds/:guildId/config',
-        { preHandler: rateLimit(10, 60_000) },
+        {
+            config: { rateLimit: { max: 10, timeWindow: 60_000 } },
+            preHandler: rateLimit(10, 60_000)
+        },
         async (
             request: FastifyRequest<{
                 Params: { guildId: string }
@@ -294,7 +309,7 @@ export function registerCoreRoutes(
 
     fastify.get(
         '/aggregateWeeklyStats',
-        { preHandler: rateLimit(1, 60_000) },
+        { config: { rateLimit: { max: 1, timeWindow: 60_000 } }, preHandler: rateLimit(1, 60_000) },
         async (_request, reply) => {
             try {
                 await aggregateWeeklyStats()

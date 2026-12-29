@@ -267,7 +267,10 @@ describe('Dashboard music integration', () => {
             assert.equal((await pause()).statusCode, 200)
             assert.equal(pauses, 3)
             for (let i = 4; i < 30; i++) assert.equal((await pause()).statusCode, 200)
+            const beforeLimit = pauses
             const limited = await pause()
+            assert.equal(pauses, beforeLimit)
+            assert.equal(limited.headers['x-ratelimit-remaining'], '0')
             assert.equal(limited.statusCode, 429)
             assert.ok(limited.headers['retry-after'])
             assert.equal((await app.inject({ url: base + '/queue', headers })).statusCode, 200)

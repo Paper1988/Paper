@@ -93,8 +93,20 @@ export async function applyAction(
             }
             break
         }
+        case 'pause':
+            await music.pause(id)
+            break
+        case 'resume':
+            await music.resume(id)
+            break
+        case 'skip':
+            await music.skip(id)
+            break
+        case 'shuffle':
+            await music.shuffle(id)
+            break
         default:
-            await music[action](id)
+            throw new Error('不支援的音樂操作')
     }
 }
 export async function runMusicAction(

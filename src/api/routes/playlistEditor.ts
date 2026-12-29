@@ -18,7 +18,7 @@ export function registerPlaylistEditor(
 ) {
     app.post<{ Params: Params; Body: LibraryChange }>(
         path,
-        { preHandler: limit(30, 60000) },
+        { config: { rateLimit: { max: 30, timeWindow: 60_000 } }, preHandler: limit(30, 60000) },
         async (request, reply) => {
             const member = await getGuildMember(client, request, reply, request.params.guildId)
             if (!member) return
@@ -44,7 +44,7 @@ export function registerPlaylistEditor(
     )
     app.get<{ Params: Params; Querystring: { id?: string } }>(
         path,
-        { preHandler: limit(30, 60000) },
+        { config: { rateLimit: { max: 30, timeWindow: 60_000 } }, preHandler: limit(30, 60000) },
         async (request, reply) => {
             const member = await getGuildMember(client, request, reply, request.params.guildId)
             if (!member) return
@@ -69,7 +69,7 @@ export function registerPlaylistEditor(
     )
     app.put<{ Params: Params; Body: Edit }>(
         path,
-        { preHandler: limit(30, 60000) },
+        { config: { rateLimit: { max: 30, timeWindow: 60_000 } }, preHandler: limit(30, 60000) },
         async (request, reply) => {
             const member = await getGuildMember(client, request, reply, request.params.guildId)
             if (!member) return
