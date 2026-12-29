@@ -1,14 +1,7 @@
 import { PaperClient } from '@/Structures/classes/PaperClient.js'
-import {
-    ActionRowBuilder,
-    ButtonBuilder,
-    ButtonStyle,
-    EmbedBuilder,
-    Events,
-    TextChannel
-} from 'discord.js'
+import { EmbedBuilder, Events } from 'discord.js'
 import dns from 'dns'
-import cron from 'node-cron'
+import { schedule } from 'node-cron'
 import mongoose from 'mongoose'
 
 import { loadButtons } from '@/Structures/Handlers/buttonHandler.js'
@@ -17,12 +10,8 @@ import { loadMenus } from '@/Structures/Handlers/menuHandler.js'
 import { loadModals } from '@/Structures/Handlers/modalHandler.js'
 import { updatePresence } from '@/libs/utils/updatePresence.js'
 
-import Giveaway from '@/Structures/Schemas/Giveaway.js'
-import GiveawayHistory from '@/Structures/Schemas/GiveawayHistory.js'
-import GiveawayStats from '@/Structures/Schemas/GiveawayStats.js'
-
 import { registerMusicEvents } from '@/Systems/MusicEvents.js'
-import { checkMongoDBHealth, safeDbOperation } from '@/libs/utils/dbHealthCheck.js'
+import { checkMongoDBHealth } from '@/libs/utils/dbHealthCheck.js'
 import { Logger } from '@/libs/utils/logger.js'
 import type { EventType } from '@/typings/event.js'
 import * as Sentry from '@sentry/node'
@@ -32,14 +21,6 @@ import * as Sentry from '@sentry/node'
 const RETRY_DELAY_MS = 5000
 const PRESENCE_INTERVAL_MS = 10 * 1000
 const DAY_MS = 24 * 60 * 60 * 1000
-
-// ─── Helpers ──────────────────────────────────────────────────────────────────
-
-/** 將抽獎標記為已結束（含錯誤），集中管理避免重複 */
-const markGiveawayError = (messageId: string) =>
-    safeDbOperation(() =>
-        Giveaway.updateOne({ messageId }, { $set: { ended: true, hasError: true } })
-    )
 
 // ─── Event ────────────────────────────────────────────────────────────────────
 
@@ -72,12 +53,15 @@ export default {
 
         mongoose.set('strictQuery', false)
         await connectToDB()
+        client.giveawaysManager.start()
 
         try {
             await client.startApiServer()
         } catch (error) {
             Logger.error('Failed to start API server:', error)
         }
+
+        if (process.env.PAPER_API_PROBE === 'true') return
 
         // MongoDB 健康檢查（每 24 小時）
         const dbHealthCheckInterval = setInterval(async () => {
@@ -93,48 +77,6 @@ export default {
                 }
             } else {
                 Logger.info(`MongoDB 健康檢查通過 (延遲: ${healthStatus.details.ping}ms)`)
-            }
-        }, DAY_MS)
-
-        // 抽獎到期檢查（每 24 小時）
-        const giveawayInterval = setInterval(async () => {
-            try {
-                if (mongoose.connection.readyState !== 1) {
-                    Logger.warn('MongoDB 連線未就緒，跳過定時任務...')
-                    return
-                }
-
-                const giveaways = await Giveaway.find({
-                    endAt: { $lt: new Date() },
-                    ended: false
-                }).maxTimeMS(20000)
-
-                Logger.info(`找到 ${giveaways.length} 個需要結束的抽獎活動`)
-
-                await Promise.all(
-                    giveaways.map(async (giveaway) => {
-                        try {
-                            await endGiveaway(giveaway.messageId, client)
-                            Logger.info(`成功結束抽獎活動: ${giveaway.messageId}`)
-                        } catch (error) {
-                            Logger.error(
-                                `結束抽獎活動時發生錯誤 (ID: ${giveaway.messageId}):`,
-                                error
-                            )
-                            await Giveaway.updateOne(
-                                { messageId: giveaway.messageId },
-                                { $set: { ended: true, hasError: true } }
-                            ).catch((dbError) => Logger.error('更新抽獎活動狀態失敗:', dbError))
-                        }
-                    })
-                )
-
-                if (global.gc) {
-                    global.gc()
-                    Logger.info('已執行垃圾回收')
-                }
-            } catch (mainError) {
-                Logger.error('定時任務執行時發生嚴重錯誤:', mainError)
             }
         }, DAY_MS)
 
@@ -173,7 +115,7 @@ export default {
             }
         }
 
-        const nodeReloadTask = cron.schedule(
+        const nodeReloadTask = schedule(
             '0 9,21 * * *',
             () => {
                 nodeReloadPending = true
@@ -190,10 +132,10 @@ export default {
 
         client.once('shutdown', () => {
             clearInterval(dbHealthCheckInterval)
-            clearInterval(giveawayInterval)
+            client.giveawaysManager.stop()
             clearInterval(nodeReloadRetryInterval)
             clearInterval(presenceInterval)
-            nodeReloadTask.stop()
+            void nodeReloadTask.stop()
         })
 
         mongoose.connection.on('error', (error) => {
@@ -218,7 +160,6 @@ export default {
             )
             await webhook.send({ embeds: [embed] })
         }
-
     }
 } satisfies EventType
 
@@ -263,140 +204,4 @@ const connectToDB = async (startRetry = 0, maxRetries = 5): Promise<void> => {
             }
         }
     }
-}
-
-// ─── Giveaway ─────────────────────────────────────────────────────────────────
-
-async function endGiveaway(messageId: string, client: PaperClient): Promise<void> {
-    const giveaway = await safeDbOperation(() =>
-        Giveaway.findOne({ messageId, ended: false }).maxTimeMS(10000)
-    )
-
-    if (!giveaway) {
-        Logger.warn(`找不到未結束的抽獎活動: ${messageId}`)
-        return
-    }
-
-    try {
-        const channel = await client.channels.fetch(giveaway.channelId)
-        if (!channel?.isTextBased()) {
-            Logger.warn(`找不到頻道或頻道不是文字頻道: ${giveaway.channelId}`)
-            await markGiveawayError(messageId)
-            return
-        }
-
-        const message = await channel.messages.fetch(giveaway.messageId)
-        if (!message) {
-            Logger.warn(`找不到訊息: ${giveaway.messageId}`)
-            await markGiveawayError(messageId)
-            return
-        }
-
-        // 提早 guard：沒有 embed 就無法處理
-        if (message.embeds.length === 0) {
-            Logger.warn('訊息中沒有嵌入內容')
-            await markGiveawayError(messageId)
-            return
-        }
-
-        const winners = selectWinners(giveaway.participants, giveaway.winnerCount)
-        const winnerMentions = winners.map((id) => `<@${id}>`).join(', ') || '沒有人參加抽獎'
-        const originalDesc = message.embeds[0]?.data.description ?? ''
-
-        const endEmbed = EmbedBuilder.from(message.embeds[0]!)
-            .setColor('Green')
-            .setDescription(
-                originalDesc + `\n\n<:person:1265561455529562154> | 得獎者：${winnerMentions}`
-            )
-
-        const endButtons = new ActionRowBuilder<ButtonBuilder>().addComponents(
-            new ButtonBuilder()
-                .setCustomId('giveaway-join')
-                .setLabel('抽獎已結束')
-                .setEmoji('<:wave:1320296301862191104>')
-                .setStyle(ButtonStyle.Secondary)
-                .setDisabled(true),
-            new ButtonBuilder()
-                .setCustomId(`giveaway-reroll/${giveaway.hostedBy}`)
-                .setLabel('重新抽獎')
-                .setEmoji('🎲')
-                .setStyle(ButtonStyle.Primary)
-            // .setDisabled(false) 是預設值，不需要顯式設定
-        )
-
-        await message.edit({ embeds: [endEmbed], components: [endButtons] })
-
-        // channel 已在上方確認為 isTextBased()，可安全 cast
-        if (winners.length > 0) {
-            await (channel as TextChannel).send({
-                content: `<:tada:1265562251981750272> 抽獎結束！\n恭喜 ${winnerMentions} 獲得 **${giveaway.prize}**！`,
-                allowedMentions: { users: winners }
-            })
-        }
-
-        giveaway.ended = true
-        await safeDbOperation(() => giveaway.save())
-
-        await safeDbOperation(async () => {
-            const existingStats = await GiveawayStats.findOne({
-                guildId: giveaway.guildId
-            }).maxTimeMS(10000)
-            const stats = existingStats ?? new GiveawayStats({ guildId: giveaway.guildId })
-
-            stats.activeGiveaways = Math.max(0, (stats.activeGiveaways ?? 0) - 1)
-            stats.totalParticipants += giveaway.participants.length
-            stats.totalWinners += winners.length
-
-            // 並行查詢每位得獎者的歷史勝場數（+1 因為本次 GiveawayHistory 尚未存入）
-            const winHistories = await Promise.all(
-                winners.map(async (id) => {
-                    const count = await GiveawayHistory.countDocuments({
-                        guildId: giveaway.guildId,
-                        winners: id
-                    }).maxTimeMS(10000)
-                    return { id, count: count + 1 }
-                })
-            )
-
-            for (const { id, count } of winHistories) {
-                if (!stats.mostWonUser || count > (stats.mostWonUser.count ?? 0)) {
-                    stats.mostWonUser = { userId: id, count }
-                }
-            }
-
-            await stats.save()
-
-            await new GiveawayHistory({
-                guildId: giveaway.guildId,
-                giveawayId: giveaway.messageId,
-                prize: giveaway.prize,
-                hostedBy: giveaway.hostedBy,
-                winners,
-                participantCount: giveaway.participants.length,
-                endTime: giveaway.endAt,
-                requirements: {
-                    roles: giveaway.requiredRoles,
-                    minAccountAge: giveaway.minAccountAge,
-                    minServerTime: giveaway.minServerTime
-                }
-            }).save()
-        })
-
-        Logger.info(`成功結束抽獎活動: ${messageId}，有 ${winners.length} 個獲獎者`)
-    } catch (error) {
-        Logger.error(`處理抽獎活動時發生錯誤 (ID: ${messageId}):`, error)
-        await markGiveawayError(messageId)
-    }
-}
-
-// ─── Utils ────────────────────────────────────────────────────────────────────
-
-/** Fisher-Yates shuffle，隨機選出獲獎者 */
-function selectWinners(participants: string[], count: number): string[] {
-    const arr = [...participants]
-    for (let i = arr.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1))
-        ;[arr[i], arr[j]] = [arr[j]!, arr[i]!]
-    }
-    return arr.slice(0, Math.min(count, arr.length))
 }

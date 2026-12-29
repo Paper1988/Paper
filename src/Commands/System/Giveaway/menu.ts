@@ -1,3 +1,4 @@
+import { dashboardLink } from '@/Systems/GiveawayPanel.js'
 import type { SubCommandType } from '@/typings/command.js'
 import {
     ActionRowBuilder,
@@ -10,7 +11,7 @@ import {
     TextDisplayBuilder
 } from 'discord.js'
 
-const ACCENT_COLOR = 0xA3A3A3
+const ACCENT_COLOR = 0xa3a3a3
 
 export default {
     subCommand: 'giveaway.menu',
@@ -25,18 +26,14 @@ export default {
         const panel = new ContainerBuilder()
             .setAccentColor(ACCENT_COLOR)
             .addTextDisplayComponents(
-                new TextDisplayBuilder().setContent([
-                    '# 抽獎管理',
-                    '建立活動、查看進度，或管理已發布的抽獎。',
-                    '',
-                    '### 建立活動',
-                    '設定獎品、結束時間與參加條件。',
-                    '',
-                    '### 活動管理',
-                    '查看進行中的抽獎、統計資料，或手動結束活動。',
-                    '',
-                    '-# Paper Giveaway · 此管理介面僅自己可見'
-                ].join('\n'))
+                new TextDisplayBuilder().setContent(
+                    [
+                        '# 抽獎管理',
+                        '建立抽獎、查看參加人數，或從活動列表提前開獎。',
+                        '暫停、延期與編輯資格請使用 Dashboard。',
+                        '-# Paper Giveaway · 此管理介面僅自己可見'
+                    ].join('\n')
+                )
             )
 
         const actions = new ActionRowBuilder<ButtonBuilder>().addComponents(
@@ -47,17 +44,15 @@ export default {
                 .setEmoji('🎁'),
             new ButtonBuilder()
                 .setCustomId('giveaway-list')
-                .setLabel('進行中的活動')
+                .setLabel('活動管理')
                 .setStyle(ButtonStyle.Secondary),
             new ButtonBuilder()
                 .setCustomId('giveaway-stats')
                 .setLabel('活動統計')
-                .setStyle(ButtonStyle.Secondary),
-            new ButtonBuilder()
-                .setCustomId('giveaway-end')
-                .setLabel('結束活動')
-                .setStyle(ButtonStyle.Danger)
+                .setStyle(ButtonStyle.Secondary)
         )
+        const link = dashboardLink(interaction.guildId!)
+        if (link) actions.addComponents(link)
 
         await interaction.reply({
             components: [panel, actions],

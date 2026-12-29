@@ -1,5 +1,5 @@
 import type { CommandType } from '@/typings/command.js'
-import { PermissionsBitField, SlashCommandBuilder } from 'discord.js'
+import { SlashCommandBuilder } from 'discord.js'
 
 export default {
     data: new SlashCommandBuilder()
@@ -9,7 +9,6 @@ export default {
         .setDescription('The main menu of the giveaway system')
         .setDescriptionLocalization('zh-TW', '抽獎系統主選單')
         .setDescriptionLocalization('ja', '抽選システムメインメニュー')
-        .setDefaultMemberPermissions(PermissionsBitField.Flags.ManageGuild)
         .addSubcommand((subcommand) =>
             subcommand
                 .setName('menu')
