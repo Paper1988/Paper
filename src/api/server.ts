@@ -1,3 +1,4 @@
+import { registerAnnouncements } from './routes/announcements.js'
 import { timingSafeEqual } from 'node:crypto'
 import type { PaperClient } from '@/Structures/classes/PaperClient.js'
 import { Logger } from '@/libs/utils/logger.js'
@@ -17,6 +18,7 @@ export class ApiServer {
         this.setupCors()
         this.setupAuthentication()
         const rateLimit = createRateLimiter()
+        registerAnnouncements(this.fastify, client, rateLimit)
         registerCoreRoutes(this.fastify, client, rateLimit)
         registerGiveawayRoutes(this.fastify, client, rateLimit)
         registerMusicRoutes(this.fastify, client, rateLimit)
@@ -65,7 +67,7 @@ export class ApiServer {
 
     async start() {
         const port = process.env.PORT ? Number.parseInt(process.env.PORT, 10) : 3001
-        const host = '0.0.0.0'
+        const host = process.env.PAPER_API_PROBE === 'true' ? '127.0.0.1' : '0.0.0.0'
 
         try {
             await this.fastify.listen({ port, host })

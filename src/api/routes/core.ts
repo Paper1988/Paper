@@ -29,10 +29,16 @@ export function registerCoreRoutes(
 
     fastify.get('/api/bot-status', async (_request, reply) => {
         if (client.isReady()) {
+            const nodes = client.musicManager?.getDiagnostics?.()
             return reply.send({
+                musicReady: nodes ? nodes.readyCount > 0 : undefined,
                 status: 'online',
                 username: client.user?.tag,
-                guildCount: client.guilds.cache.size
+                guildCount: client.guilds.cache.size,
+                memberCount: client.guilds.cache.reduce(
+                    (total, guild) => total + guild.memberCount,
+                    0
+                )
             })
         }
         return reply.code(503).send({ status: 'offline', message: '機器人已離線' })

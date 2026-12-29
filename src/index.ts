@@ -13,6 +13,19 @@ if (fs.existsSync('.env.local')) {
     dotenv.config()
 }
 
+if (process.env.PAPER_API_PROBE === 'true') {
+    const db = new URL(process.env.DATABASE_URI ?? '')
+    if (
+        process.env.NODE_ENV === 'production' ||
+        !process.env.TEST_TOKEN ||
+        db.protocol !== 'mongodb:' ||
+        db.hostname !== '127.0.0.1' ||
+        !/^\/paper_probe_[a-z0-9]+$/.test(db.pathname)
+    ) {
+        throw new Error('API 驗收模式需要測試 Bot 和獨立的本機 paper_probe_* 資料庫')
+    }
+}
+
 Sentry.init({
     dsn: process.env.SENTRY_DSN,
     tracesSampleRate: 1.0,
@@ -54,8 +67,10 @@ try {
 }
 
 try {
-    cronJob.startJobs(client)
-    Logger.info('已啟動排程')
+    if (process.env.PAPER_API_PROBE !== 'true') {
+        cronJob.startJobs(client)
+        Logger.info('已啟動排程')
+    }
 } catch (error) {
     Logger.error('無法啟動排程', error)
 }

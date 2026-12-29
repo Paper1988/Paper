@@ -92,7 +92,10 @@ export async function loadCommands(client: PaperClient): Promise<void> {
                 const rootCategory = commandLocation[0]
                 const nestedCategory = commandLocation[1]
 
-                if (rootCategory === 'General' || rootCategory === 'System' && nestedCategory === 'AFK') {
+                if (
+                    rootCategory === 'General' ||
+                    (rootCategory === 'System' && nestedCategory === 'AFK')
+                ) {
                     command.helpCategory = 'General'
                 } else if (rootCategory === 'Mod') {
                     command.helpCategory = 'Moderation'
@@ -122,7 +125,9 @@ export async function loadCommands(client: PaperClient): Promise<void> {
             `成功載入 ${client.commands.size} 個指令、${client.subCommands.size} 個子指令、${client.contextMenus.size} 個右鍵菜單`
         )
 
-        if (client.application) {
+        if (process.env.PAPER_API_PROBE === 'true') {
+            Logger.info('API 驗收模式，略過 Discord 全域指令註冊')
+        } else if (client.application) {
             try {
                 await client.application.commands.set(commandsArray)
                 Logger.info(`成功向 Discord API 註冊 ${commandsArray.length} 個命令`)
