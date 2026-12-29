@@ -3,11 +3,11 @@ import {
     ContainerBuilder,
     MessageFlags,
     SlashCommandBuilder,
-    TextDisplayBuilder,
+    TextDisplayBuilder
 } from 'discord.js'
 
 const API_URL = 'https://v0.elegant.tw/'
-const ACCENT_COLOR = 0xA3A3A3
+const ACCENT_COLOR = 0xa3a3a3
 
 const CATEGORIES: Record<number, string> = {
     1: '日本動漫',
@@ -18,7 +18,7 @@ const CATEGORIES: Record<number, string> = {
     6: '網路',
     7: '諺語',
     8: '文學',
-    9: '毒雞湯',
+    9: '毒雞湯'
 }
 
 interface ElegantQuoteResponse {
@@ -46,13 +46,13 @@ export default {
     async execute(interaction: ChatInputCommandInteraction) {
         await interaction.reply({
             components: [createMessage('# 今日語錄\n正在尋找一句值得收藏的話…')],
-            flags: MessageFlags.IsComponentsV2,
+            flags: MessageFlags.IsComponentsV2
         })
 
         try {
             const response = await fetch(API_URL, {
                 headers: { Accept: 'application/json' },
-                signal: AbortSignal.timeout(8_000),
+                signal: AbortSignal.timeout(8_000)
             })
 
             if (!response.ok) throw new Error(`Elegant TW API returned HTTP ${response.status}`)
@@ -65,26 +65,23 @@ export default {
             const attribution = [quote.author?.trim(), quote.cite?.trim()]
                 .filter((value): value is string => Boolean(value))
                 .join(' · ')
-            const categoryLabel = typeof quote.category === 'number'
-                ? CATEGORIES[quote.category] ?? '其他'
-                : '語錄'
+            const categoryLabel =
+                typeof quote.category === 'number' ? (CATEGORIES[quote.category] ?? '其他') : '語錄'
             const content = [
                 '# 今日語錄',
                 `> ${quote.sentence.slice(0, 1_500)}`,
                 '',
-                attribution
-                    ? `**出處** · ${attribution.slice(0, 250)}`
-                    : '**出處** · 未知',
+                attribution ? `**出處** · ${attribution.slice(0, 250)}` : '**出處** · 未知',
                 `**分類** · ${categoryLabel}`,
-                '語錄來源 · [言雅 Elegant TW](https://elegant.tw/)',
+                '語錄來源 · [言雅 Elegant TW](https://elegant.tw/)'
             ].join('\n')
 
             await interaction.editReply({ components: [createMessage(content)] })
         } catch (error) {
             console.error('[quote] Failed to fetch quote:', error)
             await interaction.editReply({
-                components: [createMessage('# 語錄暫時失聯\n語錄服務目前無法回應，請稍後再試。')],
+                components: [createMessage('# 語錄暫時失聯\n語錄服務目前無法回應，請稍後再試。')]
             })
         }
-    },
+    }
 }

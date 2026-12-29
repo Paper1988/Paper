@@ -4,7 +4,7 @@ import {
     SeparatorBuilder,
     SeparatorSpacingSize,
     TextDisplayBuilder,
-    type InteractionReplyOptions,
+    type InteractionReplyOptions
 } from 'discord.js'
 
 export interface BotInfoViewModel {
@@ -32,10 +32,7 @@ export interface BotInfoViewModel {
     threadCount: number
 }
 
-const divider = () =>
-    new SeparatorBuilder()
-        .setDivider(true)
-        .setSpacing(SeparatorSpacingSize.Small)
+const divider = () => new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small)
 
 /** Compact Editorial × Monochrome bot information panel. */
 export function buildBotInfoMessage(info: BotInfoViewModel): InteractionReplyOptions {
@@ -43,17 +40,15 @@ export function buildBotInfoMessage(info: BotInfoViewModel): InteractionReplyOpt
     const uptime = info.uptimeTimestamp
         ? `<t:${Math.floor(info.uptimeTimestamp / 1000)}:R>`
         : '尚未取得'
-    const tags = info.tags.length
-        ? info.tags.map((tag) => `\`${tag}\``).join(' · ')
-        : '無'
+    const tags = info.tags.length ? info.tags.map((tag) => `\`${tag}\``).join(' · ') : '無'
 
     const container = new ContainerBuilder()
-        .setAccentColor(0xA3A3A3)
+        .setAccentColor(0xa3a3a3)
         .addTextDisplayComponents(
             new TextDisplayBuilder().setContent(
                 `# ${info.username}\n` +
-                    `Paper · 機器人資訊 · 建立於 <t:${createdAt}:D> (<t:${createdAt}:R>)`,
-            ),
+                    `Paper · 機器人資訊 · 建立於 <t:${createdAt}:D> (<t:${createdAt}:R>)`
+            )
         )
         .addSeparatorComponents(divider())
         .addTextDisplayComponents(
@@ -61,8 +56,8 @@ export function buildBotInfoMessage(info: BotInfoViewModel): InteractionReplyOpt
                 '## 基本資料\n' +
                     `**ID** · \`${info.userId}\`  |  **擁有者** · ${info.owner}\n` +
                     `**驗證** · ${info.verified ? '已驗證' : '未驗證'}  |  **指令** · ${info.commandCount}\n` +
-                    `**標籤** · ${tags}`,
-            ),
+                    `**標籤** · ${tags}`
+            )
         )
         .addSeparatorComponents(divider())
         .addTextDisplayComponents(
@@ -71,8 +66,8 @@ export function buildBotInfoMessage(info: BotInfoViewModel): InteractionReplyOpt
                     `**Ping** · ${info.ping} ms  |  **上線** · ${uptime}\n` +
                     `**資料庫** · ${info.databaseStatus}  |  **記憶體** · ${info.memoryUsagePercentage.toFixed(1)}%\n` +
                     `**音樂播放器** · ${info.activePlayers} 個\n` +
-                    `-# ${info.operatingSystem} · CPU: ${info.cpu} · Node.js ${info.nodeVersion} · Discord.js ${info.discordJsVersion}`,
-            ),
+                    `-# ${info.operatingSystem} · CPU: ${info.cpu} · Node.js ${info.nodeVersion} · Discord.js ${info.discordJsVersion}`
+            )
         )
         .addSeparatorComponents(divider())
         .addTextDisplayComponents(
@@ -80,12 +75,12 @@ export function buildBotInfoMessage(info: BotInfoViewModel): InteractionReplyOpt
                 '## 規模（快取）\n' +
                     `**伺服器** · ${info.guildCount}  |  **使用者** · ${info.cachedUserCount}\n` +
                     `**文字／論壇頻道** · ${info.textChannelCount}  |  **語音／舞台頻道** · ${info.voiceChannelCount}\n` +
-                    '-# 統計來自目前快取，可能與實際總數不同。',
-            ),
+                    '-# 統計來自目前快取，可能與實際總數不同。'
+            )
         )
 
     return {
         flags: MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral,
-        components: [container],
+        components: [container]
     }
 }

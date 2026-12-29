@@ -12,7 +12,7 @@ import {
     TextDisplayBuilder
 } from 'discord.js'
 
-const buildResult = (message: string, color = 0xA3A3A3) =>
+const buildResult = (message: string, color = 0xa3a3a3) =>
     new ContainerBuilder()
         .setAccentColor(color)
         .addTextDisplayComponents(new TextDisplayBuilder().setContent(message))
@@ -71,7 +71,7 @@ export default {
                     components: [
                         buildResult(
                             `${emojis.warning} | 我無法編輯身分組：**${role.name}**`,
-                            0xED4245
+                            0xed4245
                         )
                     ],
                     flags: MessageFlags.IsComponentsV2
@@ -86,7 +86,7 @@ export default {
                     components: [
                         buildResult(
                             `${emojis.warning} | 你無法管理與自己最高身分組同級或更高的身分組。`,
-                            0xED4245
+                            0xed4245
                         )
                     ],
                     flags: MessageFlags.IsComponentsV2
@@ -102,7 +102,7 @@ export default {
                     components: [
                         buildResult(
                             `${emojis.warning} | 你無法管理最高身分組與自己同級或更高的成員。`,
-                            0xED4245
+                            0xed4245
                         )
                     ],
                     flags: MessageFlags.IsComponentsV2
@@ -128,7 +128,7 @@ export default {
                         hasRole
                             ? `${emojis.correct} | 已從 ${target} 移除身分組 **${role.name}**。`
                             : `${emojis.correct} | 已將身分組 **${role.name}** 指派給 ${target}。`,
-                        role.color || 0xA3A3A3
+                        role.color || 0xa3a3a3
                     )
                 ],
                 flags: MessageFlags.IsComponentsV2
@@ -139,7 +139,7 @@ export default {
                 components: [
                     buildResult(
                         `${emojis.outage} | 身分組操作失敗，請確認機器人具有「管理身分組」權限，且機器人的最高身分組高於目標身分組。`,
-                        0xED4245
+                        0xed4245
                     )
                 ],
                 flags: MessageFlags.IsComponentsV2

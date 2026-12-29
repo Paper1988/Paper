@@ -1,7 +1,12 @@
 import emojis from '@/libs/emoji/emoji.js'
 import TempVoice from '@/Structures/Schemas/TempVoice.js'
 import type { SubCommandType } from '@/typings/command.js'
-import { ChannelType, ChatInputCommandInteraction, MessageFlags, PermissionFlagsBits } from 'discord.js'
+import {
+    ChannelType,
+    ChatInputCommandInteraction,
+    MessageFlags,
+    PermissionFlagsBits
+} from 'discord.js'
 
 export default {
     subCommand: 'temp-voice.setup',
@@ -26,7 +31,9 @@ export default {
         const userLimit = options.getInteger('limit')
 
         // 已設定過且大廳還在：只更新名稱格式和人數上限，不重複建立頻道
-        const existing = await TempVoice.findOne({ GuildID: guild!.id }).exec().catch(() => null)
+        const existing = await TempVoice.findOne({ GuildID: guild!.id })
+            .exec()
+            .catch(() => null)
         const existingLobby = existing ? guild!.channels.cache.get(existing.LobbyChannel) : null
 
         if (existing && existingLobby) {
@@ -52,7 +59,7 @@ export default {
                 ? existingCategory
                 : await guild!.channels.create({
                       name: '臨時語音',
-                      type: ChannelType. GuildCategory,
+                      type: ChannelType.GuildCategory,
                       reason: `${interaction.user.tag} 設定臨時語音系統`
                   })
 

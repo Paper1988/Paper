@@ -21,8 +21,8 @@ describe('Components V2 Prototype', function () {
         }
 
         expect(container.type).to.equal(17)
-        expect(container.components.some((item) => item.type === 10)).to.be.true
-        expect(container.components.some((item) => item.type === 14)).to.be.true
+        expect(container.components.some((item) => item.type === 10)).to.equal(true)
+        expect(container.components.some((item) => item.type === 14)).to.equal(true)
 
         const serialized = JSON.stringify(container)
         expect(serialized).to.include('paper-v2-prototype:primary')

@@ -26,12 +26,12 @@ export default {
                 Time: Date.now()
             })
             await Data.save()
-            interaction.editReply({
+            await interaction.editReply({
                 content: `<:correct:1265560254708711467> | 成功添加 **${Guild.name} || ${Guild.id}** 至伺服器黑名單 , 原因: ${reason}`
             })
         } else {
             await Data.deleteOne()
-            interaction.editReply({
+            await interaction.editReply({
                 content: `<:correct:1265560254708711467> | 成功從伺服器黑名單中移除 **${Guild.name} || ${Guild.id}**`
             })
         }

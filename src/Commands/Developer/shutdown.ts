@@ -5,7 +5,7 @@ import {
     ChatInputCommandInteraction,
     EmbedBuilder,
     MessageFlags,
-    SlashCommandBuilder,
+    SlashCommandBuilder
 } from 'discord.js'
 
 const CONFIRM_TIMEOUT_MS = 30_000
@@ -19,10 +19,10 @@ export default {
         .setDescriptionLocalization('zh-TW', '安全關閉 Paper Discord Bot'),
     async execute(interaction: ChatInputCommandInteraction) {
         const confirmation = new EmbedBuilder()
-            .setColor(0xA3A3A3)
+            .setColor(0xa3a3a3)
             .setTitle('安全關閉 Paper')
             .setDescription(
-                '這會停止排程工作、關閉 API 伺服器與資料庫連線，並讓 Bot 正常退出。\n\n**確定要關閉嗎？**',
+                '這會停止排程工作、關閉 API 伺服器與資料庫連線，並讓 Bot 正常退出。\n\n**確定要關閉嗎？**'
             )
             .setFooter({ text: '此操作會立即讓 Bot 離線。' })
 
@@ -36,13 +36,13 @@ export default {
             new ButtonBuilder()
                 .setCustomId(`shutdown:cancel:${ownerId}:${expiresAt}`)
                 .setLabel('取消')
-                .setStyle(ButtonStyle.Secondary),
+                .setStyle(ButtonStyle.Secondary)
         )
 
         await interaction.reply({
             embeds: [confirmation],
             components: [row],
-            flags: MessageFlags.Ephemeral,
+            flags: MessageFlags.Ephemeral
         })
 
         setTimeout(async () => {
@@ -53,9 +53,9 @@ export default {
                 await interaction.editReply({
                     embeds: [
                         new EmbedBuilder()
-                            .setColor(0xA3A3A3)
+                            .setColor(0xa3a3a3)
                             .setTitle('確認已逾時')
-                            .setDescription('沒有執行關機，Paper 會繼續運作。'),
+                            .setDescription('沒有執行關機，Paper 會繼續運作。')
                     ],
                     components: [
                         new ActionRowBuilder<ButtonBuilder>().addComponents(
@@ -68,13 +68,13 @@ export default {
                                 .setCustomId(`shutdown:cancel:${ownerId}:${expiresAt}`)
                                 .setLabel('取消')
                                 .setStyle(ButtonStyle.Secondary)
-                                .setDisabled(true),
-                        ),
-                    ],
+                                .setDisabled(true)
+                        )
+                    ]
                 })
             } catch {
                 // The interaction may have expired or the message may have been deleted.
             }
         }, CONFIRM_TIMEOUT_MS).unref?.()
-    },
+    }
 }

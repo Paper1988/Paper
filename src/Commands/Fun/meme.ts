@@ -8,11 +8,11 @@ import {
     MediaGalleryItemBuilder,
     MessageFlags,
     SlashCommandBuilder,
-    TextDisplayBuilder,
+    TextDisplayBuilder
 } from 'discord.js'
 
 const API_URL = 'https://memes.tw/wtf/api'
-const ACCENT_COLOR = 0xA3A3A3
+const ACCENT_COLOR = 0xa3a3a3
 
 interface Meme {
     id?: number
@@ -53,14 +53,22 @@ export default {
                 .setDescriptionLocalization('zh-TW', '選擇梗圖分類')
                 .setDescriptionLocalization('ja', 'ミームのカテゴリーを選択')
                 .addChoices(
-                    { name: '熱門梗圖', name_localizations: { 'zh-TW': '熱門梗圖', ja: '人気ミーム' }, value: 'hot' },
-                    { name: '校園生活', name_localizations: { 'zh-TW': '校園生活', ja: '学校生活' }, value: 'campus' },
-                ),
+                    {
+                        name: '熱門梗圖',
+                        name_localizations: { 'zh-TW': '熱門梗圖', ja: '人気ミーム' },
+                        value: 'hot'
+                    },
+                    {
+                        name: '校園生活',
+                        name_localizations: { 'zh-TW': '校園生活', ja: '学校生活' },
+                        value: 'campus'
+                    }
+                )
         ),
     async execute(interaction: ChatInputCommandInteraction) {
         await interaction.reply({
             components: [createMessage('# 梗圖倉庫\n正在翻找今日的快樂來源…')],
-            flags: MessageFlags.IsComponentsV2,
+            flags: MessageFlags.IsComponentsV2
         })
 
         try {
@@ -70,17 +78,19 @@ export default {
 
             const response = await fetch(url, {
                 headers: { Accept: 'application/json' },
-                signal: AbortSignal.timeout(8_000),
+                signal: AbortSignal.timeout(8_000)
             })
 
             if (!response.ok) throw new Error(`Memes.tw API returned HTTP ${response.status}`)
 
             const payload = (await response.json()) as Meme[] | { data?: Meme[] }
-            const memes = Array.isArray(payload) ? payload : payload.data ?? []
+            const memes = Array.isArray(payload) ? payload : (payload.data ?? [])
             const candidates = memes.filter((item) => isHttpUrl(item.src))
             if (candidates.length === 0) {
                 await interaction.editReply({
-                    components: [createMessage('# 暫時沒有梗圖\n這個分類目前沒有可用的圖片，請稍後再試。')],
+                    components: [
+                        createMessage('# 暫時沒有梗圖\n這個分類目前沒有可用的圖片，請稍後再試。')
+                    ]
                 })
                 return
             }
@@ -90,15 +100,17 @@ export default {
             const details = [
                 meme.author?.name ? `**作者** · ${meme.author.name}` : null,
                 meme.contest?.name ? `**分類** · ${meme.contest.name}` : null,
-                typeof meme.total_like_count === 'number' ? `**讚數** · ${meme.total_like_count.toLocaleString('zh-TW')}` : null,
-                meme.hashtag ? `**標籤** · ${meme.hashtag.slice(0, 200)}` : null,
-            ].filter(Boolean).join('\n')
+                typeof meme.total_like_count === 'number'
+                    ? `**讚數** · ${meme.total_like_count.toLocaleString('zh-TW')}`
+                    : null,
+                meme.hashtag ? `**標籤** · ${meme.hashtag.slice(0, 200)}` : null
+            ]
+                .filter(Boolean)
+                .join('\n')
 
             const container = createMessage(`# ${title}\n${details || '來自梗圖倉庫的隨機投稿。'}`)
             container.addMediaGalleryComponents(
-                new MediaGalleryBuilder().addItems(
-                    new MediaGalleryItemBuilder().setURL(meme.src!),
-                ),
+                new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(meme.src!))
             )
 
             const linkRow = isHttpUrl(meme.url)
@@ -106,18 +118,18 @@ export default {
                       new ButtonBuilder()
                           .setStyle(ButtonStyle.Link)
                           .setURL(meme.url)
-                          .setLabel('查看原始梗圖'),
+                          .setLabel('查看原始梗圖')
                   )
                 : null
 
             await interaction.editReply({
-                components: linkRow ? [container, linkRow] : [container],
+                components: linkRow ? [container, linkRow] : [container]
             })
         } catch (error) {
             console.error('[meme] Failed to fetch meme:', error)
             await interaction.editReply({
-                components: [createMessage('# 梗圖暫時失聯\n梗圖倉庫目前無法回應，請稍後再試。')],
+                components: [createMessage('# 梗圖暫時失聯\n梗圖倉庫目前無法回應，請稍後再試。')]
             })
         }
-    },
+    }
 }

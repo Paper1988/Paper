@@ -25,7 +25,10 @@ async function getCachedBlacklistEntry(
 /**
  * 檢查用戶或伺服器是否在黑名單中
  */
-export async function checkBlacklist(interaction: Interaction): Promise<boolean> {
+export async function checkBlacklist(
+    interaction: Interaction,
+    onBlocked?: (message: string) => Promise<void>
+): Promise<boolean> {
     if (!interaction.guild) return false
 
     const [GuildData, UserData] = await Promise.all([
@@ -47,6 +50,12 @@ export async function checkBlacklist(interaction: Interaction): Promise<boolean>
         const reason = data?.Reason ?? '未知原因'
         const isGuild = !!GuildData
 
+        if (onBlocked) {
+            await onBlocked(
+                '此' + (isGuild ? '伺服器' : '帳號') + '已被列入黑名單。原因為 ' + reason
+            )
+            return true
+        }
         if ('reply' in interaction) {
             await interaction.reply({
                 embeds: [

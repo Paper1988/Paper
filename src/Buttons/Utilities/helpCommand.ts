@@ -9,5 +9,5 @@ export default {
         if (!commandName) return
         const response = buildHelpCommand(client, commandName, interaction.locale)
         await interaction.update({ components: response.components })
-    },
+    }
 }

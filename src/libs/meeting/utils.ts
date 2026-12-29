@@ -160,7 +160,8 @@ function calculateMultiChoiceResults(
         })
         .sort((a, b) => b.count - a.count)
 
-    const winner = optionResults[0] && optionResults[0].count > 0 ? optionResults[0].option : undefined
+    const winner =
+        optionResults[0] && optionResults[0].count > 0 ? optionResults[0].option : undefined
 
     return {
         totalVotes,
@@ -212,7 +213,8 @@ function calculateRankedResults(
         result.position = index + 1
     })
 
-    const winner = rankedResults[0] && rankedResults[0].score > 0 ? rankedResults[0].option : undefined
+    const winner =
+        rankedResults[0] && rankedResults[0].score > 0 ? rankedResults[0].option : undefined
 
     return {
         totalVotes,
@@ -273,17 +275,16 @@ export function getRelativeTime(date: Date): string {
             const days = Math.floor(diffMinutes / 1440)
             return `${days} 天後`
         }
+    }
+    // Past
+    if (diffMinutes < 60) {
+        return `${diffMinutes} 分鐘前`
+    } else if (diffMinutes < 1440) {
+        const hours = Math.floor(diffMinutes / 60)
+        return `${hours} 小時前`
     } else {
-        // Past
-        if (diffMinutes < 60) {
-            return `${diffMinutes} 分鐘前`
-        } else if (diffMinutes < 1440) {
-            const hours = Math.floor(diffMinutes / 60)
-            return `${hours} 小時前`
-        } else {
-            const days = Math.floor(diffMinutes / 1440)
-            return `${days} 天前`
-        }
+        const days = Math.floor(diffMinutes / 1440)
+        return `${days} 天前`
     }
 }
 

@@ -20,22 +20,25 @@ export default {
         if (!DB) return
 
         if (message.mentions.members?.size) {
-            const Embed = new EmbedBuilder().setColor('Red')
-            message.mentions.members.forEach((m) => {
-                DB.findOne({ GuildID: message.guild?.id, UserID: m.id })
-                    .exec()
-                    .then(async (data) => {
-                        if (data) {
-                            return await message.reply({
-                                embeds: [
-                                    Embed.setDescription(
-                                        `<:idle:1265560546212577352> | ${m} 已進入AFK模式\nAfk時間: <t:${data.Time}:R>\n **狀態**: ${data.Status}`
-                                    )
-                                ]
-                            })
-                        }
-                    })
-            })
+            await Promise.all(
+                message.mentions.members.map((m) => {
+                    return DB.findOne({ GuildID: message.guild?.id, UserID: m.id })
+                        .exec()
+                        .then(async (data) => {
+                            if (data) {
+                                return await message.reply({
+                                    embeds: [
+                                        new EmbedBuilder()
+                                            .setColor('Red')
+                                            .setDescription(
+                                                `<:idle:1265560546212577352> | ${m} 已進入AFK模式\nAfk時間: <t:${data.Time}:R>\n **狀態**: ${data.Status}`
+                                            )
+                                    ]
+                                })
+                            }
+                        })
+                })
+            )
         }
     }
 }

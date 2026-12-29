@@ -74,7 +74,7 @@ describe('Redis Cache Tests', function () {
 
         it('應該能正確處理不存在的 key', async function () {
             const result = await cacheGetJson('non:existent:key')
-            expect(result).to.be.null
+            expect(result).to.equal(null)
         })
 
         it('應該能刪除數據', async function () {
@@ -83,12 +83,12 @@ describe('Redis Cache Tests', function () {
             await cacheSetJsonWithTTL(key, { test: 'delete' }, 60)
 
             let result = await cacheGetJson(key)
-            expect(result).to.not.be.null
+            expect(result).to.not.equal(null)
 
             await cacheDel(key)
 
             result = await cacheGetJson(key)
-            expect(result).to.be.null
+            expect(result).to.equal(null)
         })
     })
 
@@ -152,7 +152,7 @@ describe('Redis Cache Tests', function () {
             const cached = await cacheGetJson<{ miss: true } | { Reason?: string }>(key)
 
             expect(cached).to.deep.equal(missEntry)
-            expect(cached && 'miss' in cached).to.be.true
+            expect(cached && 'miss' in cached).to.equal(true)
         })
 
         it('應該能快取 blacklist 命中資料', async function () {
@@ -164,7 +164,7 @@ describe('Redis Cache Tests', function () {
             const cached = await cacheGetJson<{ Reason?: string; Time?: number }>(key)
 
             expect(cached).to.deep.equal(entry)
-            expect(cached && 'miss' in cached).to.be.false
+            expect(cached && 'miss' in cached).to.equal(false)
         })
 
         it('應該能快取 music track 資料', async function () {
@@ -182,7 +182,7 @@ describe('Redis Cache Tests', function () {
 
             await cacheDel(key)
             cached = await cacheGetJson<typeof track>(key)
-            expect(cached).to.be.null
+            expect(cached).to.equal(null)
         })
     })
 
@@ -193,12 +193,12 @@ describe('Redis Cache Tests', function () {
             await cacheSetJsonWithTTL(key, { test: 'ttl' }, 1)
 
             let result = await cacheGetJson(key)
-            expect(result).to.not.be.null
+            expect(result).to.not.equal(null)
 
             await new Promise((resolve) => setTimeout(resolve, 1500))
 
             result = await cacheGetJson(key)
-            expect(result).to.be.null
+            expect(result).to.equal(null)
         })
     })
 
@@ -210,7 +210,7 @@ describe('Redis Cache Tests', function () {
 
             const result = await cacheGetJson(key)
 
-            expect(result).to.be.null
+            expect(result).to.equal(null)
         })
     })
 

@@ -60,7 +60,7 @@ export default {
                     reason: '自動踢出小號系統'
                 })
                 .then((webhook: Webhook) => {
-                    webhook
+                    return webhook
                         .send({
                             embeds: [embedName]
                         })

@@ -1,3 +1,4 @@
+import { deleteMessageAfter } from '@/libs/utils/messageUtils.js'
 import emojis from '@/libs/emoji/emoji.js'
 import { sendModeratorLog } from '@/Systems/ModeratorLog.js'
 import DB from '@/Structures/Schemas/AntiAlt.js'
@@ -42,9 +43,7 @@ export default {
                     content: `${emojis.correct} | 完成!`,
                     flags: MessageFlags.Ephemeral
                 })
-                setTimeout(() => {
-                    m.delete()
-                }, 10 * 1000)
+                deleteMessageAfter(m, 10_000)
             })
             .catch(() => {
                 return interaction.reply({

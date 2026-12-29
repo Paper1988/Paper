@@ -30,7 +30,7 @@ export class PaperClient extends Client {
         Giveaway(this)
         this.initErrorHandling()
         this.initMusic()
-        loadEvents(this)
+        loadEvents(this).catch((err) => Logger.error('載入事件失敗', err))
     }
 
     private initMusic() {
@@ -65,17 +65,17 @@ export class PaperClient extends Client {
 
         process.on('unhandledRejection', (error: Error) => {
             Logger.error(error)
-            this.sendErrorToWebhook('未處理的 Promise 拒絕', error)
+            void this.sendErrorToWebhook('未處理的 Promise 拒絕', error)
         })
 
         process.on('uncaughtException', (error: Error) => {
             Logger.error(error)
-            this.sendErrorToWebhook('未捕獲的異常', error)
+            void this.sendErrorToWebhook('未捕獲的異常', error)
         })
 
         this.on('error', (error: Error) => {
             Logger.error(error)
-            this.sendErrorToWebhook('Discord 客戶端錯誤', error)
+            void this.sendErrorToWebhook('Discord 客戶端錯誤', error)
         })
     }
 

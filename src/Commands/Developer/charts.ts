@@ -66,7 +66,7 @@ export default {
                 break
         }
 
-        let embed: EmbedBuilder = new EmbedBuilder()
+        const embed: EmbedBuilder = new EmbedBuilder()
         let chartContent: string
 
         switch (chartType) {

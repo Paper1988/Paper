@@ -18,14 +18,18 @@ export default {
                 .setDescription('Look up a command by name, e.g. botinfo')
                 .setDescriptionLocalization('zh-TW', '輸入指令名稱查看用途與參數，例如 botinfo')
                 .setDescriptionLocalization('ja', 'コマンド名を入力して使い方と引数を確認します')
-                .setRequired(false),
+                .setRequired(false)
         ),
     async execute(interaction: ChatInputCommandInteraction, client: PaperClient) {
-        const requestedCommand = interaction.options.getString('command')?.trim().replace(/^\/+/, '').toLowerCase()
+        const requestedCommand = interaction.options
+            .getString('command')
+            ?.trim()
+            .replace(/^\/+/, '')
+            .toLowerCase()
         const response = requestedCommand
             ? buildHelpCommand(client, requestedCommand, interaction.locale)
             : buildHelpHome(client, interaction.locale)
 
         await interaction.reply(response)
-    },
+    }
 }

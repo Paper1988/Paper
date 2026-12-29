@@ -191,7 +191,11 @@ export class PollRepository {
      */
     static async updateMessageId(pollId: string, messageId: string): Promise<PollDoc | null> {
         const result = await safeDbOperation(async () => {
-            return await Poll.findOneAndUpdate({ pollId }, { $set: { messageId } }, { returnDocument: 'after' })
+            return await Poll.findOneAndUpdate(
+                { pollId },
+                { $set: { messageId } },
+                { returnDocument: 'after' }
+            )
         })
         return result ?? null
     }

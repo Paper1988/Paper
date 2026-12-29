@@ -6,11 +6,11 @@ import { ChatInputCommandInteraction, MessageFlags } from 'discord.js'
 export default {
     subCommand: 'reload.commands',
     async execute(interaction: ChatInputCommandInteraction, client: PaperClient) {
-        loadCommands(client)
+        await interaction.deferReply({ flags: MessageFlags.Ephemeral })
+        await loadCommands(client)
 
-        await interaction.reply({
-            content: '<:correct:1265560254708711467> | 成功載入Commands!',
-            flags: MessageFlags.Ephemeral
+        await interaction.editReply({
+            content: '<:correct:1265560254708711467> | 成功載入Commands!'
         })
     }
 } as SubCommandType

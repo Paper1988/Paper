@@ -11,11 +11,12 @@ export default {
         }
 
         const action = args[0]
-        const message = action === 'primary'
-            ? 'Primary button interaction received.'
-            : action === 'secondary'
-                ? 'Secondary button interaction received.'
-                : 'Unknown prototype action.'
+        const message =
+            action === 'primary'
+                ? 'Primary button interaction received.'
+                : action === 'secondary'
+                  ? 'Secondary button interaction received.'
+                  : 'Unknown prototype action.'
 
         await interaction.reply({
             content: message,

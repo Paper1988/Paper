@@ -255,7 +255,7 @@ export class MeetingRepository {
             const meeting = await Meeting.findOne({ meetingId })
             if (!meeting) return null
 
-            const item = meeting.checklist.find((item) => item.id === checklistItemId)
+            const item = meeting.checklist.find((entry) => entry.id === checklistItemId)
             if (!item) return null
 
             return await Meeting.findOneAndUpdate(

@@ -8,7 +8,9 @@ export default {
     async execute(interaction: ChatInputCommandInteraction) {
         const { guild } = interaction
 
-        const Data = await TempVoice.findOneAndDelete({ GuildID: guild!.id }).exec().catch(() => null)
+        const Data = await TempVoice.findOneAndDelete({ GuildID: guild!.id })
+            .exec()
+            .catch(() => null)
         if (!Data) {
             return await interaction.reply({
                 content: `${emojis.warning} | 這個伺服器還沒有設定臨時語音!`,
@@ -16,11 +18,15 @@ export default {
             })
         }
 
-        await guild!.channels.cache.get(Data.LobbyChannel)?.delete('停用臨時語音系統').catch(() => {})
+        await guild!.channels.cache
+            .get(Data.LobbyChannel)
+            ?.delete('停用臨時語音系統')
+            .catch(() => {})
 
         // 類別裡還有頻道（例如正在使用的臨時頻道）就先保留，避免裡面的頻道變成沒有類別
         const category = Data.CategoryID ? guild!.channels.cache.get(Data.CategoryID) : null
-        const categoryKept = category?.type === ChannelType.GuildCategory && category.children.cache.size > 0
+        const categoryKept =
+            category?.type === ChannelType.GuildCategory && category.children.cache.size > 0
         if (category && !categoryKept) await category.delete('停用臨時語音系統').catch(() => {})
 
         return await interaction.reply({

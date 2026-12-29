@@ -31,7 +31,9 @@ export default {
                 } else if (record.OwnerID === oldState.id) {
                     const next = humans.first()!
                     await transferOwnership(oldChannel, record.OwnerID, next).catch(() => {})
-                    await oldChannel.send(`👑 | 擁有者已離開，${next} 成為新的頻道擁有者`).catch(() => {})
+                    await oldChannel
+                        .send(`👑 | 擁有者已離開，${next} 成為新的頻道擁有者`)
+                        .catch(() => {})
                 }
             }
         }
@@ -102,7 +104,10 @@ export default {
         }
 
         const panel = await channel
-            .send({ content: `${emojis.friend} | ${member} 歡迎來到你的頻道!`, ...buildPanel(channel, member.id) })
+            .send({
+                content: `${emojis.friend} | ${member} 歡迎來到你的頻道!`,
+                ...buildPanel(channel, member.id)
+            })
             .catch(() => null)
 
         if (panel) {

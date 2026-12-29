@@ -28,7 +28,7 @@ export default {
         let weeks: Date[] = []
 
         switch (period) {
-            case 'week':
+            case 'week': {
                 // 本週 vs 上週
                 const thisWeekStart = new Date(now)
                 thisWeekStart.setUTCDate(thisWeekStart.getUTCDate() - thisWeekStart.getUTCDay() + 1)
@@ -40,7 +40,7 @@ export default {
                 weeks = [lastWeekStart, thisWeekStart]
                 title = '本週 vs 上週 比較'
                 break
-
+            }
             case 'month':
                 // 過去4週
                 weeks = []

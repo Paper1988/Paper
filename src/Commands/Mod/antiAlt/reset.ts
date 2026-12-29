@@ -14,19 +14,15 @@ export default {
             .setDescription('<:correct:1265560254708711467> | 成功重置日誌頻道')
             .setColor('#43b581')
 
-        try {
-            const { deletedCount } = await DB.deleteMany({ GuildID: guild!.id }).exec()
-            if (!deletedCount) {
-                return interaction
-                    .reply({
-                        content: `${emojis.warning} | 無日誌頻道`
-                    })
-                    .then(deleteMessageAfter)
-            }
-            await sendModeratorLog(interaction, { action: '重設反小號日誌' })
-            await interaction.reply({ embeds: [LogsReset] })
-        } catch (err) {
-            throw err
+        const { deletedCount } = await DB.deleteMany({ GuildID: guild!.id }).exec()
+        if (!deletedCount) {
+            return interaction
+                .reply({
+                    content: `${emojis.warning} | 無日誌頻道`
+                })
+                .then(deleteMessageAfter)
         }
+        await sendModeratorLog(interaction, { action: '重設反小號日誌' })
+        await interaction.reply({ embeds: [LogsReset] })
     }
 } as SubCommandType

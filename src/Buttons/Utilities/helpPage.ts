@@ -9,5 +9,5 @@ export default {
         if (!category || page === undefined) return
         const response = buildHelpPage(client, category, page, interaction.locale)
         await interaction.update({ components: response.components })
-    },
+    }
 }

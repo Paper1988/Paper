@@ -8,9 +8,9 @@ import {
     ModalSubmitInteraction
 } from 'discord.js'
 import { type MeetingDoc, type PollDoc, MeetingStatus, PollType } from '@/typings/meeting.js'
-import MeetingRepository from '@/Systems/MeetingRepository.js'
-import PollRepository from '@/Systems/PollRepository.js'
-import MeetingRenderer from '@/Systems/MeetingRenderer.js'
+import { MeetingRepository } from '@/Systems/MeetingRepository.js'
+import { PollRepository } from '@/Systems/PollRepository.js'
+import { MeetingRenderer } from '@/Systems/MeetingRenderer.js'
 import { MEETING_LIMITS, MEETING_STRINGS } from '@/libs/meeting/constants.js'
 
 export class MeetingService {

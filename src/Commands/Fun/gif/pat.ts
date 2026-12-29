@@ -6,11 +6,11 @@ import {
     MediaGalleryItemBuilder,
     MessageFlags,
     SlashCommandBuilder,
-    TextDisplayBuilder,
+    TextDisplayBuilder
 } from 'discord.js'
 import { getGifUrl } from '@/Systems/API/Gif.js'
 
-const ACCENT_COLOR = 0xA3A3A3
+const ACCENT_COLOR = 0xa3a3a3
 
 function createMessage(content: string) {
     return new ContainerBuilder()
@@ -26,18 +26,18 @@ export default {
 
         if (target.id === executor.id) {
             return interaction.reply({
-                components: [
-                    createMessage('# 不可以摸自己！\n換個對象吧。'),
-                ],
-                flags: MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral,
+                components: [createMessage('# 不可以摸自己！\n換個對象吧。')],
+                flags: MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral
             })
         }
 
         await interaction.reply({
             components: [
-                createMessage(`# 摸摸頭\n${executor} 輕輕摸了摸 ${target} 的頭。\n\n正在尋找合適的 GIF…`),
+                createMessage(
+                    `# 摸摸頭\n${executor} 輕輕摸了摸 ${target} 的頭。\n\n正在尋找合適的 GIF…`
+                )
             ],
-            flags: MessageFlags.IsComponentsV2,
+            flags: MessageFlags.IsComponentsV2
         })
 
         try {
@@ -47,11 +47,9 @@ export default {
             }
 
             const container = createMessage(
-                `# 摸摸頭\n${executor} 輕輕摸了摸 ${target} 的頭。`,
+                `# 摸摸頭\n${executor} 輕輕摸了摸 ${target} 的頭。`
             ).addMediaGalleryComponents(
-                new MediaGalleryBuilder().addItems(
-                    new MediaGalleryItemBuilder().setURL(gifUrl),
-                ),
+                new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(gifUrl))
             )
 
             await interaction.editReply({ components: [container] })
@@ -60,10 +58,10 @@ export default {
             await interaction.editReply({
                 components: [
                     createMessage(
-                        `# 摸摸頭\n${executor} 想摸摸 ${target}，但 GIF 暫時找不到了。請稍後再試。`,
-                    ),
-                ],
+                        `# 摸摸頭\n${executor} 想摸摸 ${target}，但 GIF 暫時找不到了。請稍後再試。`
+                    )
+                ]
             })
         }
-    },
+    }
 } as SubCommandType

@@ -56,15 +56,31 @@ export function buildPanel(channel: VoiceChannel, ownerId: string, locked = isLo
         .setColor('White')
 
     const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
-        new ButtonBuilder().setCustomId('tvRename').setLabel('改名').setEmoji('✏️').setStyle(ButtonStyle.Secondary),
-        new ButtonBuilder().setCustomId('tvLimit').setLabel('人數上限').setEmoji('👥').setStyle(ButtonStyle.Secondary),
+        new ButtonBuilder()
+            .setCustomId('tvRename')
+            .setLabel('改名')
+            .setEmoji('✏️')
+            .setStyle(ButtonStyle.Secondary),
+        new ButtonBuilder()
+            .setCustomId('tvLimit')
+            .setLabel('人數上限')
+            .setEmoji('👥')
+            .setStyle(ButtonStyle.Secondary),
         new ButtonBuilder()
             .setCustomId('tvLock')
             .setLabel(locked ? '解鎖' : '上鎖')
             .setEmoji(locked ? '🔓' : '🔒')
             .setStyle(ButtonStyle.Secondary),
-        new ButtonBuilder().setCustomId('tvKick').setLabel('踢出').setEmoji('👢').setStyle(ButtonStyle.Danger),
-        new ButtonBuilder().setCustomId('tvTransfer').setLabel('轉移').setEmoji('👑').setStyle(ButtonStyle.Primary)
+        new ButtonBuilder()
+            .setCustomId('tvKick')
+            .setLabel('踢出')
+            .setEmoji('👢')
+            .setStyle(ButtonStyle.Danger),
+        new ButtonBuilder()
+            .setCustomId('tvTransfer')
+            .setLabel('轉移')
+            .setEmoji('👑')
+            .setStyle(ButtonStyle.Primary)
     )
 
     return { embeds: [embed], components: [row] }
@@ -77,7 +93,9 @@ export async function getManagedChannel(interaction: PanelInteraction) {
     const channel = interaction.channel
     const record =
         channel?.type === ChannelType.GuildVoice
-            ? await TempVoiceChannel.findOne({ ChannelID: channel.id }).exec().catch(() => null)
+            ? await TempVoiceChannel.findOne({ ChannelID: channel.id })
+                  .exec()
+                  .catch(() => null)
             : null
 
     if (!channel || channel.type !== ChannelType.GuildVoice || !record) {
@@ -89,7 +107,10 @@ export async function getManagedChannel(interaction: PanelInteraction) {
     }
 
     const member = interaction.member as GuildMember
-    if (record.OwnerID !== member.id && !member.permissions.has(PermissionFlagsBits.ManageChannels)) {
+    if (
+        record.OwnerID !== member.id &&
+        !member.permissions.has(PermissionFlagsBits.ManageChannels)
+    ) {
         await interaction.reply({
             content: `${emojis.warning} | 只有頻道擁有者可以使用這個面板!`,
             flags: MessageFlags.Ephemeral
@@ -100,13 +121,21 @@ export async function getManagedChannel(interaction: PanelInteraction) {
     return { channel, record }
 }
 
-export async function refreshPanel(channel: VoiceChannel, ownerId: string, panelMessageId?: string | null) {
+export async function refreshPanel(
+    channel: VoiceChannel,
+    ownerId: string,
+    panelMessageId?: string | null
+) {
     if (!panelMessageId) return
     const message = await channel.messages.fetch(panelMessageId).catch(() => null)
     await message?.edit(buildPanel(channel, ownerId)).catch(() => {})
 }
 
-export async function transferOwnership(channel: VoiceChannel, oldOwnerId: string, newOwner: GuildMember) {
+export async function transferOwnership(
+    channel: VoiceChannel,
+    oldOwnerId: string,
+    newOwner: GuildMember
+) {
     await channel.permissionOverwrites.delete(oldOwnerId).catch(() => {})
     await channel.permissionOverwrites.edit(newOwner.id, {
         ManageChannels: true,

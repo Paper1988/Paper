@@ -1,8 +1,11 @@
 import GuildConfig from '@/Structures/Schemas/GuildConfig.js'
-import type { ButtonInteraction, ChatInputCommandInteraction } from 'discord.js'
+import type { Guild, User, ButtonInteraction, ChatInputCommandInteraction } from 'discord.js'
 import { EmbedBuilder, TextChannel } from 'discord.js'
 
-type ModeratorInteraction = ChatInputCommandInteraction | ButtonInteraction
+type ModeratorInteraction =
+    | { guild: Guild; user: User; channel: { id: string }; source: 'Dashboard' }
+    | ChatInputCommandInteraction
+    | ButtonInteraction
 
 export interface ModeratorLogEntry {
     action: string
@@ -31,17 +34,28 @@ export async function sendModeratorLog(
         const channel = await guild.channels.fetch(config.moderatorLogChannel).catch(() => null)
         if (!channel?.isTextBased() || channel.isDMBased()) return
 
-        const commandName = interaction.isChatInputCommand()
-            ? `/${interaction.commandName}`
-            : '/unban'
+        const commandName =
+            'source' in interaction
+                ? interaction.source
+                : interaction.isChatInputCommand()
+                  ? `/${interaction.commandName}`
+                  : '/unban'
 
         const embed = new EmbedBuilder()
-            .setColor(0xA3A3A3)
+            .setColor(0xa3a3a3)
             .setTitle(entry.action.slice(0, 256))
             .addFields(
-                { name: '執行者', value: `${interaction.user} (\`${interaction.user.id}\`)`, inline: true },
+                {
+                    name: '執行者',
+                    value: `${interaction.user} (\`${interaction.user.id}\`)`,
+                    inline: true
+                },
                 { name: '指令', value: commandName, inline: true },
-                { name: '頻道', value: interaction.channel ? `<#${interaction.channel.id}>` : '未知', inline: true }
+                {
+                    name: '頻道',
+                    value: interaction.channel ? `<#${interaction.channel.id}>` : '未知',
+                    inline: true
+                }
             )
             .setTimestamp()
 

@@ -31,12 +31,18 @@ export default {
             (m: Message) => m.author.id === user?.id
         )
         if (filtered.size === 0) {
-            return interaction.reply({
-                content: `${emojis.warning} | 找不到該使用者可清除的訊息。`,
-            }).then(deleteMessageAfter)
+            return interaction
+                .reply({
+                    content: `${emojis.warning} | 找不到該使用者可清除的訊息。`
+                })
+                .then(deleteMessageAfter)
         }
         const deletedMessages: Collection<string, Message<boolean> | PartialMessage | undefined> =
             await channel.bulkDelete(filtered, true)
-        results(deletedMessages, interaction, `清除指定使用者訊息：${user?.tag ?? user?.id ?? '未知使用者'}`)
+        await results(
+            deletedMessages,
+            interaction,
+            `清除指定使用者訊息：${user?.tag ?? user?.id ?? '未知使用者'}`
+        )
     }
 }

@@ -1,6 +1,11 @@
 import { getManagedChannel } from '@/Systems/TempVoice.js'
 import type { ButtonType } from '@/typings/component.js'
-import { ActionRowBuilder, ButtonInteraction, MessageFlags, UserSelectMenuBuilder } from 'discord.js'
+import {
+    ActionRowBuilder,
+    ButtonInteraction,
+    MessageFlags,
+    UserSelectMenuBuilder
+} from 'discord.js'
 
 export default {
     id: 'tvTransfer',

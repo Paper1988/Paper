@@ -8,11 +8,11 @@ import {
     MediaGalleryItemBuilder,
     MessageFlags,
     SlashCommandBuilder,
-    TextDisplayBuilder,
+    TextDisplayBuilder
 } from 'discord.js'
 
 const API_BASE_URL = 'https://api.tenrai.org/v1'
-const ACCENT_COLOR = 0xA3A3A3
+const ACCENT_COLOR = 0xa3a3a3
 const MAX_SYNOPSIS_LENGTH = 3_500
 
 interface AnimeSearchResult {
@@ -61,7 +61,7 @@ export default {
                 .setDescription('Please enter the anime name')
                 .setDescriptionLocalization('zh-TW', '請輸入動漫名稱')
                 .setDescriptionLocalization('ja', 'アニメ名を入力してください')
-                .setRequired(true),
+                .setRequired(true)
         ),
     async execute(interaction: ChatInputCommandInteraction) {
         const search = interaction.options.getString('query', true).trim()
@@ -70,7 +70,7 @@ export default {
         // set on the initial response, not added later through deferReply/editReply.
         await interaction.reply({
             components: [createMessage('# 正在搜尋動漫…\n請稍候，正在查詢資料庫。')],
-            flags: MessageFlags.IsComponentsV2,
+            flags: MessageFlags.IsComponentsV2
         })
 
         try {
@@ -81,7 +81,7 @@ export default {
 
             const response = await fetch(url, {
                 headers: { Accept: 'application/json' },
-                signal: AbortSignal.timeout(8_000),
+                signal: AbortSignal.timeout(8_000)
             })
 
             if (!response.ok) {
@@ -96,9 +96,9 @@ export default {
                     components: [
                         createMessage(
                             '# 找不到動漫資訊\n' +
-                                `找不到「${search}」的搜尋結果，請嘗試使用日文或英文名稱。`,
-                        ),
-                    ],
+                                `找不到「${search}」的搜尋結果，請嘗試使用日文或英文名稱。`
+                        )
+                    ]
                 })
                 return
             }
@@ -114,22 +114,22 @@ export default {
                 `**集數** · ${data.episodes ?? '無'}`,
                 `**分數** · ${data.score ?? '無'}`,
                 `**分級** · ${data.rating || '無'}`,
-                `**上映日期** · ${data.aired?.string || '無'}`,
+                `**上映日期** · ${data.aired?.string || '無'}`
             ]
 
             const container = createMessage(
                 `# ${data.title || search}\n` +
                     `搜尋結果 · ${search}\n\n` +
                     `**劇情簡介**\n${description}\n\n` +
-                    details.join('\n'),
+                    details.join('\n')
             )
             const imageUrl = data.images?.jpg?.large_image_url || data.images?.jpg?.image_url
 
             if (imageUrl) {
                 container.addMediaGalleryComponents(
                     new MediaGalleryBuilder().addItems(
-                        new MediaGalleryItemBuilder().setURL(imageUrl),
-                    ),
+                        new MediaGalleryItemBuilder().setURL(imageUrl)
+                    )
                 )
             }
 
@@ -138,23 +138,22 @@ export default {
                       new ButtonBuilder()
                           .setStyle(ButtonStyle.Link)
                           .setURL(data.url)
-                          .setLabel('查看更多'),
+                          .setLabel('查看更多')
                   )
                 : null
 
             await interaction.editReply({
-                components: linkRow ? [container, linkRow] : [container],
+                components: linkRow ? [container, linkRow] : [container]
             })
         } catch (error) {
             console.error('[anime] Failed to fetch anime information:', error)
             await interaction.editReply({
                 components: [
                     createMessage(
-                        '# 暫時無法取得動漫資訊\n' +
-                            '動漫資料服務目前無法回應，請稍後再試。',
-                    ),
-                ],
+                        '# 暫時無法取得動漫資訊\n' + '動漫資料服務目前無法回應，請稍後再試。'
+                    )
+                ]
             })
         }
-    },
+    }
 }

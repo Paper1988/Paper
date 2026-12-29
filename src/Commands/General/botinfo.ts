@@ -3,7 +3,7 @@ import {
     ChatInputCommandInteraction,
     SlashCommandBuilder,
     UserFlags,
-    version,
+    version
 } from 'discord.js'
 
 import { PaperClient } from '@/Structures/classes/PaperClient.js'
@@ -36,8 +36,7 @@ export default {
                 : `<@${owner.id}>`
             : '未知'
         const databaseStates = ['未連線', '已連線', '連線中', '正在中斷']
-        const databaseStatus =
-            databaseStates[mongoose.connection.readyState] ?? '未知'
+        const databaseStatus = databaseStates[mongoose.connection.readyState] ?? '未知'
 
         const operatingSystem = os
             .type()
@@ -67,18 +66,18 @@ export default {
                 cachedEmojiCount: client.emojis.cache.size,
                 textChannelCount: getChannelTypeSize([
                     ChannelType.GuildText,
-                    ChannelType.GuildForum,
+                    ChannelType.GuildForum
                 ]),
                 voiceChannelCount: getChannelTypeSize([
                     ChannelType.GuildVoice,
-                    ChannelType.GuildStageVoice,
+                    ChannelType.GuildStageVoice
                 ]),
                 threadCount: getChannelTypeSize([
                     ChannelType.PublicThread,
                     ChannelType.PrivateThread,
-                    ChannelType.AnnouncementThread,
-                ]),
-            }),
+                    ChannelType.AnnouncementThread
+                ])
+            })
         )
-    },
+    }
 }

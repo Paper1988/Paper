@@ -8,7 +8,7 @@ import {
     SeparatorBuilder,
     SeparatorSpacingSize,
     SlashCommandBuilder,
-    TextDisplayBuilder,
+    TextDisplayBuilder
 } from 'discord.js'
 
 type MinecraftEdition = 'java' | 'bedrock'
@@ -31,28 +31,24 @@ interface MinecraftServerResponse {
     }
 }
 
-const ACCENT_COLOR = 0xA3A3A3
+const ACCENT_COLOR = 0xa3a3a3
 const REFRESH_CUSTOM_ID = 'mcstats:refresh'
 const REFRESH_TIMEOUT_MS = 15 * 60 * 1000
 
 function divider() {
-    return new SeparatorBuilder()
-        .setDivider(true)
-        .setSpacing(SeparatorSpacingSize.Small)
+    return new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small)
 }
 
 function buildContainer(title: string, body: string): ContainerBuilder {
     return new ContainerBuilder()
         .setAccentColor(ACCENT_COLOR)
-        .addTextDisplayComponents(
-            new TextDisplayBuilder().setContent(`# ${title}\n${body}`),
-        )
+        .addTextDisplayComponents(new TextDisplayBuilder().setContent(`# ${title}\n${body}`))
 }
 
 function buildServerInfo(
     address: string,
     edition: MinecraftEdition,
-    data: MinecraftServerResponse,
+    data: MinecraftServerResponse
 ): ContainerBuilder {
     const editionLabel = edition === 'java' ? 'Java Edition' : 'Bedrock Edition'
 
@@ -63,7 +59,7 @@ function buildServerInfo(
 
     const details = [
         `**版本** · ${data.version?.name_clean || data.version?.name || '未知'}`,
-        `**在線玩家** · ${playerCount}`,
+        `**在線玩家** · ${playerCount}`
     ]
 
     const motd = data.motd?.clean?.trim()
@@ -78,16 +74,16 @@ function buildServerInfo(
         .addTextDisplayComponents(
             new TextDisplayBuilder().setContent(
                 `# Minecraft 伺服器\n` +
-                `**${address}** · ${editionLabel}\n\n` +
-                `**狀態** · ${data.online ? '在線' : '離線'}\n` +
-                details.join('\n'),
-            ),
+                    `**${address}** · ${editionLabel}\n\n` +
+                    `**狀態** · ${data.online ? '在線' : '離線'}\n` +
+                    details.join('\n')
+            )
         )
         .addSeparatorComponents(divider())
         .addTextDisplayComponents(
             new TextDisplayBuilder().setContent(
-                '資料由 mcstatus.io 提供，狀態與玩家數可能有短暫延遲。',
-            ),
+                '資料由 mcstatus.io 提供，狀態與玩家數可能有短暫延遲。'
+            )
         )
 }
 
@@ -98,18 +94,18 @@ function buildRefreshRow(disabled = false) {
             .setLabel('刷新資料')
             .setEmoji('🔄')
             .setStyle(ButtonStyle.Secondary)
-            .setDisabled(disabled),
+            .setDisabled(disabled)
     )
 }
 
 async function fetchServerStatus(
     address: string,
-    edition: MinecraftEdition,
+    edition: MinecraftEdition
 ): Promise<MinecraftServerResponse> {
     const url = `https://api.mcstatus.io/v2/status/${edition}/${encodeURIComponent(address)}`
     const response = await fetch(url, {
         headers: { Accept: 'application/json' },
-        signal: AbortSignal.timeout(8_000),
+        signal: AbortSignal.timeout(8_000)
     })
 
     if (!response.ok) {
@@ -146,7 +142,7 @@ export default {
                 .setDescription('IP address or hostname of the server')
                 .setDescriptionLocalization('zh-TW', '伺服器的 IP 或網域名稱')
                 .setDescriptionLocalization('ja', 'サーバーの IP アドレスまたはホスト名')
-                .setRequired(true),
+                .setRequired(true)
         )
         .addStringOption((option) =>
             option
@@ -158,9 +154,9 @@ export default {
                 .setDescriptionLocalization('ja', 'Minecraft サーバーのエディションを選択')
                 .addChoices(
                     { name: 'Java Edition', value: 'java' },
-                    { name: 'Bedrock Edition', value: 'bedrock' },
+                    { name: 'Bedrock Edition', value: 'bedrock' }
                 )
-                .setRequired(true),
+                .setRequired(true)
         ),
     async execute(interaction: ChatInputCommandInteraction) {
         const address = interaction.options.getString('server-ip')?.trim()
@@ -178,9 +174,9 @@ export default {
                 components: [
                     buildContainer(
                         '輸入資料無效',
-                        '請輸入有效的 Minecraft 伺服器 IP 或網域名稱，並選擇 Java 或 Bedrock Edition。',
-                    ),
-                ],
+                        '請輸入有效的 Minecraft 伺服器 IP 或網域名稱，並選擇 Java 或 Bedrock Edition。'
+                    )
+                ]
             })
         }
 
@@ -188,12 +184,12 @@ export default {
         const editionLabel = edition === 'java' ? 'Java Edition' : 'Bedrock Edition'
         const loadingContainer = buildContainer(
             '正在查詢 Minecraft 伺服器…',
-            `正在查詢 ${editionLabel} 伺服器 \`${normalizedAddress}\` 的狀態。`,
+            `正在查詢 ${editionLabel} 伺服器 \`${normalizedAddress}\` 的狀態。`
         )
 
         await interaction.reply({
             flags: MessageFlags.Ephemeral | MessageFlags.IsComponentsV2,
-            components: [loadingContainer],
+            components: [loadingContainer]
         })
 
         let currentContainer: ContainerBuilder
@@ -205,17 +201,17 @@ export default {
             console.error('[mcstats] Failed to fetch server status:', error)
             currentContainer = buildContainer(
                 '查詢服務暫時無法使用',
-                `目前無法取得 \`${normalizedAddress}\` 的狀態。請確認伺服器位址與版本選擇正確，或稍後再試。`,
+                `目前無法取得 \`${normalizedAddress}\` 的狀態。請確認伺服器位址與版本選擇正確，或稍後再試。`
             )
         }
 
         await interaction.editReply({
-            components: [currentContainer, buildRefreshRow()],
+            components: [currentContainer, buildRefreshRow()]
         })
 
         const message = await interaction.fetchReply()
         const collector = message.createMessageComponentCollector({
-            time: REFRESH_TIMEOUT_MS,
+            time: REFRESH_TIMEOUT_MS
         })
 
         collector.on('collect', async (buttonInteraction) => {
@@ -230,23 +226,23 @@ export default {
                 console.error('[mcstats] Failed to refresh server status:', error)
                 currentContainer = buildContainer(
                     '刷新失敗',
-                    `暫時無法更新 \`${normalizedAddress}\` 的狀態，請稍後再試。`,
+                    `暫時無法更新 \`${normalizedAddress}\` 的狀態，請稍後再試。`
                 )
             }
 
             await interaction.editReply({
-                components: [currentContainer, buildRefreshRow()],
+                components: [currentContainer, buildRefreshRow()]
             })
         })
 
         collector.on('end', async () => {
             try {
                 await interaction.editReply({
-                    components: [currentContainer, buildRefreshRow(true)],
+                    components: [currentContainer, buildRefreshRow(true)]
                 })
             } catch {
                 // The original interaction may have expired or the message may have been deleted.
             }
         })
-    },
+    }
 }

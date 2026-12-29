@@ -21,7 +21,10 @@ export default {
 
         // 禁止重新加入，否則踢出後馬上又能進來
         await channel.permissionOverwrites.edit(targetId, { Connect: false })
-        await channel.members.get(targetId)?.voice.disconnect('被臨時頻道擁有者踢出').catch(() => {})
+        await channel.members
+            .get(targetId)
+            ?.voice.disconnect('被臨時頻道擁有者踢出')
+            .catch(() => {})
 
         return await interaction.update({
             content: `${emojis.correct} | 已將 <@${targetId}> 踢出並禁止重新加入`,

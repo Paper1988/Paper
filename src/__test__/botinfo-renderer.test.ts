@@ -25,16 +25,14 @@ const sampleInfo: BotInfoViewModel = {
     cachedEmojiCount: 50,
     textChannelCount: 80,
     voiceChannelCount: 12,
-    threadCount: 4,
+    threadCount: 4
 }
 
 describe('Bot Info Renderer', function () {
     it('應使用 Components V2 與 ephemeral 回覆，不混用舊式 embeds/content', function () {
         const payload = buildBotInfoMessage(sampleInfo)
 
-        expect(payload.flags).to.equal(
-            MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral,
-        )
+        expect(payload.flags).to.equal(MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral)
         expect(payload.components).to.have.length(1)
         expect(payload).to.not.have.property('content')
         expect(payload).to.not.have.property('embeds')

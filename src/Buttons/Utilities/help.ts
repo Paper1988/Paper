@@ -8,5 +8,5 @@ export default {
         if (interaction.customId !== 'helpBack') return
         const response = buildHelpHome(client, interaction.locale)
         await interaction.update({ components: response.components })
-    },
+    }
 }

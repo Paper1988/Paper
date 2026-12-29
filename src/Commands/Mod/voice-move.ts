@@ -98,9 +98,9 @@ export default {
         }
 
         const movedMembers = [...voiceChannel.members.values()]
-        await Promise.all(movedMembers.map((m) =>
-            m.voice.setChannel(newChannel, `由 ${member.user.tag} 移動`)
-        ))
+        await Promise.all(
+            movedMembers.map((m) => m.voice.setChannel(newChannel, `由 ${member.user.tag} 移動`))
+        )
         await sendModeratorLog(interaction, {
             action: '批次移動語音成員',
             details: [

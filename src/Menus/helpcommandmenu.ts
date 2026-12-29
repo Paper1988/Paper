@@ -7,5 +7,5 @@ export default {
     async execute(interaction: StringSelectMenuInteraction, client: PaperClient) {
         const response = buildHelpSelection(client, interaction.values[0] ?? '', interaction.locale)
         await interaction.update({ components: response.components })
-    },
+    }
 }

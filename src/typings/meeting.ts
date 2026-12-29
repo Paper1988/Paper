@@ -1,6 +1,6 @@
 export enum MeetingStatus {
     SCHEDULED = 'scheduled',
-    IN_PROGRESS = 'in_progress', 
+    IN_PROGRESS = 'in_progress',
     ENDED = 'ended',
     ARCHIVED = 'archived'
 }
@@ -64,21 +64,21 @@ export interface MeetingDoc {
     channelId: string
     messageId?: string
     creatorId: string
-    
+
     // Core meeting info
     title: string
     scheduledAt?: Date
     durationMinutes: number
     status: MeetingStatus
     participants: string[] // user IDs
-    
+
     // Content
     agenda: AgendaItem[]
     checklist: ChecklistItem[]
     timers: MeetingTimer
     notes: MeetingNote[]
     actions: ActionItem[]
-    
+
     // Metadata
     closedAt?: Date
     lastUpdatedAt: Date
@@ -102,10 +102,10 @@ export interface PollDoc {
     meetingId?: string
     agendaItemId?: string
     type: PollType
-    
+
     options: PollOption[]
     votes: PollVote[]
-    
+
     isClosed: boolean
     createdAt: Date
     endsAt?: Date

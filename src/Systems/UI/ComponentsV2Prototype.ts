@@ -7,7 +7,7 @@ import {
     SeparatorBuilder,
     SeparatorSpacingSize,
     TextDisplayBuilder,
-    type InteractionReplyOptions,
+    type InteractionReplyOptions
 } from 'discord.js'
 
 /**
@@ -24,16 +24,16 @@ export function buildComponentsV2Prototype(): InteractionReplyOptions {
             new TextDisplayBuilder().setContent('# Paper UI / Components V2'),
             new TextDisplayBuilder().setContent(
                 'This is a small technical prototype for the Paper redesign.\n' +
-                    'It verifies container layout, text display, separators, and button payloads.',
-            ),
+                    'It verifies container layout, text display, separators, and button payloads.'
+            )
         )
         .addSeparatorComponents(
-            new SeparatorBuilder()
-                .setDivider(true)
-                .setSpacing(SeparatorSpacingSize.Small),
+            new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small)
         )
         .addTextDisplayComponents(
-            new TextDisplayBuilder().setContent('**Prototype status**\nBuilder payload assembled. Live delivery still needs verification.'),
+            new TextDisplayBuilder().setContent(
+                '**Prototype status**\nBuilder payload assembled. Live delivery still needs verification.'
+            )
         )
         .addActionRowComponents(
             new ActionRowBuilder<ButtonBuilder>().addComponents(
@@ -44,12 +44,12 @@ export function buildComponentsV2Prototype(): InteractionReplyOptions {
                 new ButtonBuilder()
                     .setCustomId('paper-v2-prototype:secondary')
                     .setLabel('Secondary')
-                    .setStyle(ButtonStyle.Secondary),
-            ),
+                    .setStyle(ButtonStyle.Secondary)
+            )
         )
 
     return {
         flags: MessageFlags.IsComponentsV2,
-        components: [container],
+        components: [container]
     }
 }

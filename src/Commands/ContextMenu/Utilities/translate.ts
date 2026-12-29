@@ -62,7 +62,7 @@ export default {
                 })
             })
             .catch((err) => {
-                interaction.editReply({
+                return interaction.editReply({
                     embeds: [
                         new EmbedBuilder()
                             .setColor('Red')

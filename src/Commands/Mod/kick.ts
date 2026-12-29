@@ -101,7 +101,9 @@ export default {
             return interaction
                 .editReply({
                     embeds: [
-                        errorsEmbed.setDescription(`${emojis.outage} | 踢出失敗，請確認 Paper 的權限與身分組階級。`)
+                        errorsEmbed.setDescription(
+                            `${emojis.outage} | 踢出失敗，請確認 Paper 的權限與身分組階級。`
+                        )
                     ]
                 })
                 .then(deleteMessageAfter)

@@ -357,10 +357,12 @@ function generateEngagementInsights(
     const powerUsers = users.filter(
         (u) =>
             u.totalCommands >=
-            (users.reduce((sum, u) => sum + u.totalCommands, 0) / users.length) * 2
+            (users.reduce((sum, user) => sum + user.totalCommands, 0) / users.length) * 2
     )
     const casualUsers = users.filter(
-        (u) => u.totalCommands < users.reduce((sum, u) => sum + u.totalCommands, 0) / users.length
+        (u) =>
+            u.totalCommands <
+            users.reduce((sum, user) => sum + user.totalCommands, 0) / users.length
     )
 
     if (powerUsers.length / users.length > 0.2) {

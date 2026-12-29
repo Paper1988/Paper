@@ -9,10 +9,7 @@ async function results(
 ) {
     await sendModeratorLog(interaction, {
         action,
-        details: [
-            `頻道：<#${interaction.channelId}>`,
-            `刪除數量：${deletedMessages.size}`
-        ]
+        details: [`頻道：<#${interaction.channelId}>`, `刪除數量：${deletedMessages.size}`]
     })
 
     const messageCounts: Record<string, number> = {}

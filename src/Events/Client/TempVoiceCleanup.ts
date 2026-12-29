@@ -7,7 +7,9 @@ export default {
     name: Events.ClientReady,
     once: true,
     async execute(client: PaperClient) {
-        const records = await TempVoiceChannel.find().exec().catch(() => [])
+        const records = await TempVoiceChannel.find()
+            .exec()
+            .catch(() => [])
 
         for (const record of records) {
             const channel = client.channels.cache.get(record.ChannelID)

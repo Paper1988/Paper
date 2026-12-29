@@ -3,25 +3,26 @@ import type { PaperClient } from '@/Structures/classes/PaperClient.js'
 import { interactionUtils } from '@/libs/utils/index.js'
 import { Logger } from '@/libs/utils/logger.js'
 import * as Sentry from '@sentry/node'
-import cron from 'node-cron'
+import { getTasks } from 'node-cron'
 import mongoose from 'mongoose'
 
 async function gracefulShutdown(client: PaperClient): Promise<void> {
     Logger.warn('收到開發者指令，開始安全關閉 Paper...')
 
     const cleanupTasks: Array<[string, () => Promise<unknown>]> = [
-        [
-            '音樂播放器',
-            async () => client.musicManager?.destroy(),
-        ],
+        ['音樂播放器', async () => client.musicManager?.destroy()],
         ['API Server', () => client.stopApiServer()],
         ['MongoDB', () => mongoose.disconnect()],
-        ['Sentry', () => Sentry.close(2_000)],
+        ['Sentry', () => Sentry.close(2_000)]
     ]
 
     client.emit('shutdown')
-    for (const task of cron.getTasks().values()) {
-        task.stop()
+    for (const task of getTasks().values()) {
+        try {
+            await task.stop()
+        } catch (error) {
+            Logger.error('停止排程失敗', error)
+        }
     }
 
     for (const [name, cleanup] of cleanupTasks) {
@@ -45,11 +46,7 @@ async function gracefulShutdown(client: PaperClient): Promise<void> {
 
 export default {
     id: 'shutdown',
-    async execute(
-        interaction: ButtonInteraction,
-        client: PaperClient,
-        args: string[] = [],
-    ) {
+    async execute(interaction: ButtonInteraction, client: PaperClient, args: string[] = []) {
         const [action, ownerId, expiresAtRaw] = args
         const expiresAt = Number(expiresAtRaw)
 
@@ -61,7 +58,7 @@ export default {
         if (!ownerId || interaction.user.id !== ownerId) {
             await interaction.reply({
                 content: '這組關機確認按鈕不屬於你。',
-                ephemeral: true,
+                ephemeral: true
             })
             return
         }
@@ -70,11 +67,11 @@ export default {
             await interaction.update({
                 embeds: [
                     new EmbedBuilder()
-                        .setColor(0xA3A3A3)
+                        .setColor(0xa3a3a3)
                         .setTitle('確認已逾時')
-                        .setDescription('沒有執行關機，Paper 會繼續運作。'),
+                        .setDescription('沒有執行關機，Paper 會繼續運作。')
                 ],
-                components: [],
+                components: []
             })
             return
         }
@@ -83,11 +80,11 @@ export default {
             await interaction.update({
                 embeds: [
                     new EmbedBuilder()
-                        .setColor(0xA3A3A3)
+                        .setColor(0xa3a3a3)
                         .setTitle('已取消關機')
-                        .setDescription('Paper 會繼續正常運作。'),
+                        .setDescription('Paper 會繼續正常運作。')
                 ],
-                components: [],
+                components: []
             })
             return
         }
@@ -95,7 +92,7 @@ export default {
         if (action !== 'confirm') {
             await interaction.reply({
                 content: '無效的關機操作。',
-                ephemeral: true,
+                ephemeral: true
             })
             return
         }
@@ -103,13 +100,13 @@ export default {
         await interaction.update({
             embeds: [
                 new EmbedBuilder()
-                    .setColor(0xA3A3A3)
+                    .setColor(0xa3a3a3)
                     .setTitle('正在安全關閉 Paper…')
-                    .setDescription('正在停止排程並關閉服務與資料庫連線。'),
+                    .setDescription('正在停止排程並關閉服務與資料庫連線。')
             ],
-            components: [],
+            components: []
         })
 
         await gracefulShutdown(client)
-    },
+    }
 }

@@ -25,7 +25,10 @@ export default {
                         .setNameLocalization('ja', '名前')
                         .setDescription('Name template, use {user} for the member name')
                         .setDescriptionLocalization('zh-TW', '名稱格式，{user} 會換成成員名稱')
-                        .setDescriptionLocalization('ja', '名前の形式、{user} はメンバー名に置き換わります')
+                        .setDescriptionLocalization(
+                            'ja',
+                            '名前の形式、{user} はメンバー名に置き換わります'
+                        )
                         .setMaxLength(80)
                 )
                 .addIntegerOption((o) =>

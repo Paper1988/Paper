@@ -14,7 +14,7 @@ export default {
         if (!Number.isInteger(limit) || limit < 0 || limit > 99) {
             return await interaction.reply({
                 content: `${emojis.warning} | 請輸入 0 到 99 的整數!`,
-                flags: MessageFlags. Ephemeral
+                flags: MessageFlags.Ephemeral
             })
         }
 

@@ -11,13 +11,10 @@ import {
     SeparatorBuilder,
     SeparatorSpacingSize,
     SlashCommandBuilder,
-    TextDisplayBuilder,
+    TextDisplayBuilder
 } from 'discord.js'
 
-const divider = () =>
-    new SeparatorBuilder()
-        .setDivider(true)
-        .setSpacing(SeparatorSpacingSize.Small)
+const divider = () => new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small)
 
 function formatDate(timestamp: number | null): string {
     if (timestamp === null) return '未知'
@@ -37,7 +34,7 @@ function formatBadges(badgeNames: string[]): string {
         HypeSquadOnlineHouse3: '<:hypesquadbalance:1201841246390468629>',
         Hypesquad: '<:hypesquadevents:1201841254380601364>',
         CertifiedModerator: '<:discordmod:1201841233711079424>',
-        VerifiedDeveloper: '<:discordbotdev:1201841223250223105>',
+        VerifiedDeveloper: '<:discordbotdev:1201841223250223105>'
     }
 
     const badges = badgeNames.map((name) => badgeMap[name] ?? '❔')
@@ -47,7 +44,7 @@ function formatBadges(badgeNames: string[]): string {
 function buildUserInfo(
     member: GuildMember,
     profileAttachmentUrl: string,
-    bannerUrl: string | null,
+    bannerUrl: string | null
 ): ContainerBuilder {
     const user = member.user
     const roles = member.roles.cache
@@ -61,37 +58,35 @@ function buildUserInfo(
     const boosterStatus = member.premiumSince ? '是' : '否'
 
     return new ContainerBuilder()
-        .setAccentColor(0xA3A3A3)
+        .setAccentColor(0xa3a3a3)
         .addTextDisplayComponents(
             new TextDisplayBuilder().setContent(
                 `# ${user.globalName ?? user.username}\n` +
-                `@${user.username} · 使用者資訊\n\n` +
-                `**使用者 ID** · \`${user.id}\`\n` +
-                `**帳號建立** · ${createdAt}\n` +
-                `**加入伺服器** · ${joinedAt}`,
-            ),
+                    `@${user.username} · 使用者資訊\n\n` +
+                    `**使用者 ID** · \`${user.id}\`\n` +
+                    `**帳號建立** · ${createdAt}\n` +
+                    `**加入伺服器** · ${joinedAt}`
+            )
         )
         .addSeparatorComponents(divider())
         .addMediaGalleryComponents(
             new MediaGalleryBuilder().addItems(
-                new MediaGalleryItemBuilder().setURL(profileAttachmentUrl),
-            ),
+                new MediaGalleryItemBuilder().setURL(profileAttachmentUrl)
+            )
         )
         .addSeparatorComponents(divider())
         .addTextDisplayComponents(
             new TextDisplayBuilder().setContent(
                 '## 伺服器資料\n' +
-                `**最高身分組**\n${topRoles}\n\n` +
-                `**Nitro 伺服器加成** · ${boosterStatus}\n` +
-                `**公開徽章** · ${badges}`,
-            ),
+                    `**最高身分組**\n${topRoles}\n\n` +
+                    `**Nitro 伺服器加成** · ${boosterStatus}\n` +
+                    `**公開徽章** · ${badges}`
+            )
         )
         .addTextDisplayComponents(
             new TextDisplayBuilder().setContent(
-                bannerUrl
-                    ? `[查看使用者橫幅](${bannerUrl})`
-                    : '此使用者沒有可公開顯示的橫幅。',
-            ),
+                bannerUrl ? `[查看使用者橫幅](${bannerUrl})` : '此使用者沒有可公開顯示的橫幅。'
+            )
         )
 }
 
@@ -111,30 +106,28 @@ export default {
                 .setDescription('Choose a user')
                 .setDescriptionLocalization('zh-TW', '選擇一個用戶')
                 .setDescriptionLocalization('ja', 'ユーザーを選択')
-                .setRequired(false),
+                .setRequired(false)
         ),
     async execute(interaction: ChatInputCommandInteraction, _client: PaperClient) {
         // Discord requires the Components V2 flag on the initial message.
         // A deferred response cannot reliably establish that flag, so reply with
         // a small V2 loading container before doing the slower profile work.
         const loadingContainer = new ContainerBuilder()
-            .setAccentColor(0xA3A3A3)
-            .addTextDisplayComponents(
-                new TextDisplayBuilder().setContent('# 正在載入使用者資料…'),
-            )
+            .setAccentColor(0xa3a3a3)
+            .addTextDisplayComponents(new TextDisplayBuilder().setContent('# 正在載入使用者資料…'))
 
         await interaction.reply({
             flags: MessageFlags.Ephemeral | MessageFlags.IsComponentsV2,
-            components: [loadingContainer],
+            components: [loadingContainer]
         })
 
         if (!interaction.guild) {
             const errorContainer = new ContainerBuilder()
-                .setAccentColor(0xA3A3A3)
+                .setAccentColor(0xa3a3a3)
                 .addTextDisplayComponents(
                     new TextDisplayBuilder().setContent(
-                        '# 無法取得使用者資料\n請在伺服器中使用此指令。',
-                    ),
+                        '# 無法取得使用者資料\n請在伺服器中使用此指令。'
+                    )
                 )
             return interaction.editReply({ components: [errorContainer] })
         }
@@ -142,11 +135,11 @@ export default {
         const targetUser = interaction.options.getUser('member') ?? interaction.user
         if (targetUser.bot) {
             const errorContainer = new ContainerBuilder()
-                .setAccentColor(0xA3A3A3)
+                .setAccentColor(0xa3a3a3)
                 .addTextDisplayComponents(
                     new TextDisplayBuilder().setContent(
-                        '# 暫不支援機器人帳號\n目前的個人資料卡只支援一般使用者。',
-                    ),
+                        '# 暫不支援機器人帳號\n目前的個人資料卡只支援一般使用者。'
+                    )
                 )
             return interaction.editReply({ components: [errorContainer] })
         }
@@ -154,32 +147,32 @@ export default {
         try {
             const [profileBuffer, fetchedUser] = await Promise.all([
                 Profile(targetUser.id),
-                targetUser.fetch(),
+                targetUser.fetch()
             ])
             const member = await interaction.guild.members.fetch(targetUser.id)
             const profileAttachment = new AttachmentBuilder(profileBuffer, {
-                name: 'profile.png',
+                name: 'profile.png'
             })
             const container = buildUserInfo(
                 member,
                 'attachment://profile.png',
-                fetchedUser.bannerURL()!,
+                fetchedUser.bannerURL()!
             )
 
             return interaction.editReply({
                 components: [container],
-                files: [profileAttachment],
+                files: [profileAttachment]
             })
         } catch (error) {
             const errorContainer = new ContainerBuilder()
-                .setAccentColor(0xA3A3A3)
+                .setAccentColor(0xa3a3a3)
                 .addTextDisplayComponents(
                     new TextDisplayBuilder().setContent(
-                        '# 無法載入使用者資料\n資料服務暫時沒有回應，請稍後再試。如果問題持續發生，請使用 `/feedback` 回報。',
-                    ),
+                        '# 無法載入使用者資料\n資料服務暫時沒有回應，請稍後再試。如果問題持續發生，請使用 `/feedback` 回報。'
+                    )
                 )
             await interaction.editReply({ components: [errorContainer] })
             console.error('[userinfo] Failed to build user profile:', error)
         }
-    },
+    }
 }

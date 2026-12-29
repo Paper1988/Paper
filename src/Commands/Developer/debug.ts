@@ -1,3 +1,4 @@
+import { musicMetrics } from '../../Systems/Music/MusicMetrics.js'
 import { PaperClient } from '@/Structures/classes/PaperClient.js'
 import {
     ChatInputCommandInteraction,
@@ -20,7 +21,7 @@ function getMusicNodeInfo(client: PaperClient, guildId?: string | null): string 
         const ping = node.latency >= 0 ? `${node.latency}ms` : 'N/A'
         return `  ${node.identifier}: ${status} | Ping ${ping} | 本機 ${node.localPlayers} | 節點 ${node.remotePlayers ?? '-'}`
     })
-    lines.push(...nodeLines)
+    lines.push(...nodeLines, ...musicMetrics.report())
     return lines.join('\n')
 }
 

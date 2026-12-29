@@ -95,10 +95,12 @@ export default {
                     flags: MessageFlags.Ephemeral
                 })
             } else {
-                await interaction.reply({
-                    embeds: [errorEmbed],
-                    flags: MessageFlags.Ephemeral
-                }).then(deleteMessageAfter)
+                await interaction
+                    .reply({
+                        embeds: [errorEmbed],
+                        flags: MessageFlags.Ephemeral
+                    })
+                    .then(deleteMessageAfter)
             }
         }
     }

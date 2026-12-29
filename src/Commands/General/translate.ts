@@ -79,13 +79,13 @@ export default {
                         },
                         { name: '語言: ', value: `${langName}`, inline: false }
                     )
-                interaction.editReply({
+                return interaction.editReply({
                     content: '',
                     embeds: [successEmbed]
                 })
             })
             .catch((err) => {
-                interaction.editReply({
+                return interaction.editReply({
                     embeds: [
                         new EmbedBuilder()
                             .setColor('Red')

@@ -25,6 +25,8 @@ export default {
         await channel.setName(name)
         recordRename(channel.id)
 
-        return await interaction.editReply({ content: `${emojis.correct} | 頻道名稱已改為 **${name}**` })
+        return await interaction.editReply({
+            content: `${emojis.correct} | 頻道名稱已改為 **${name}**`
+        })
     }
 } satisfies ModalType
