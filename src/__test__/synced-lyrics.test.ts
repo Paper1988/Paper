@@ -18,6 +18,24 @@ describe('Dashboard timed lyrics', () => {
         globalThis.fetch = original
     })
 
+    it('removes redundant YouTube artist credits before searching', async () => {
+        let url = ''
+        globalThis.fetch = async (input) => {
+            url = String(input)
+            return Response.json([
+                { trackName: 'Song', artistName: 'Artist', syncedLyrics: '[00:01]A', id: 1 }
+            ])
+        }
+        const songs = await searchLyrics(
+            'Artist - Song (Official Video)',
+            'Artist - Topic',
+            async () => null
+        )
+        assert.equal(new URL(url).searchParams.get('track_name'), 'Song')
+        assert.equal(new URL(url).searchParams.get('artist_name'), 'Artist')
+        assert.equal(songs[0]?.source, 'LRCLIB')
+    })
+
     it('keeps a synchronized original without querying the node', async () => {
         let calls = 0
         globalThis.fetch = async () =>
@@ -57,5 +75,21 @@ describe('Dashboard timed lyrics', () => {
         })
         assert.equal(await songs[0]?.lyrics(), 'Original')
         assert.equal(songs[0]?.lines?.length, 0)
+    })
+    it('accepts explicit instrumental flags only for the matching recording', async () => {
+        globalThis.fetch = async () =>
+            Response.json([
+                {
+                    trackName: 'Song',
+                    artistName: 'Artist',
+                    instrumental: true,
+                    duration: 180,
+                    id: 1
+                }
+            ])
+        const native = async () => ({ text: 'Alternative' })
+        assert.equal((await searchLyrics('Song', 'Artist', native, 180000))[0]?.instrumental, true)
+        assert.equal((await searchLyrics('Song', 'Other', native, 180000))[0]?.source, 'NodeLink')
+        assert.equal((await searchLyrics('Song', 'Artist', native, 220000))[0]?.source, 'NodeLink')
     })
 })

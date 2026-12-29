@@ -1,23 +1,15 @@
-import { randomUUID } from 'node:crypto'
-import { cacheDel, cacheGetJson, cacheSetJsonWithTTL } from '@/libs/utils/redis.js'
+import { deferMusic, success, issue, sendMusicError } from '@/Systems/Music/MusicFeedback.js'
+import { Logger } from '@/libs/utils/logger.js'
+import { execute as routeMusic } from '@/Systems/Music/interactions/Router.js'
+import { cacheDel, cacheGetJson } from '@/libs/utils/redis.js'
 import type { MusicTrack } from '@/Systems/Music/types.js'
 import { authorizeMusic } from '@/Systems/Music/MusicPermissions.js'
 import type { PaperClient } from '@/Structures/classes/PaperClient.js'
-import { deleteMessageAfter } from '@/libs/utils/messageUtils.js'
 import { MusicController } from '@/Systems/Music/MusicController.js'
-import emojis from '@/libs/emoji/emoji.js'
 import type { ButtonType } from '@/typings/component.js'
-import {
-    ActionRowBuilder,
-    ButtonBuilder,
-    ButtonInteraction,
-    ButtonStyle,
-    EmbedBuilder,
-    MessageFlags
-} from 'discord.js'
+import { MessageFlags, type ButtonInteraction } from 'discord.js'
 
-const RECOMMENDATION_LIMIT = 5
-
+// Previously issued Redis previews remain usable until their original expiry.
 interface Preview {
     playbackKey: string
     tracks: MusicTrack[]
@@ -28,7 +20,14 @@ function previewKey(interaction: ButtonInteraction, token: string) {
 }
 
 async function enqueuePreview(interaction: ButtonInteraction, client: PaperClient, token: string) {
-    await interaction.deferUpdate()
+    if (
+        interaction.message.flags.has(MessageFlags.Ephemeral) &&
+        interaction.message.flags.has(MessageFlags.IsComponentsV2)
+    ) {
+        await interaction.deferUpdate()
+    } else {
+        await deferMusic(interaction)
+    }
     const key = previewKey(interaction, token)
     const music = client.musicManager
     const guildId = interaction.guildId!
@@ -51,101 +50,20 @@ async function enqueuePreview(interaction: ButtonInteraction, client: PaperClien
         const tracks = preview.tracks.filter((track) => !queued.has(track.identifier))
         if (!tracks.length) return '推薦歌曲已在佇列中。'
         await music.enqueue(guildId, tracks)
-        await cacheDel(key).catch(console.error)
+        await cacheDel(key).catch((error) => Logger.error('清除推薦歌曲快取失敗', error))
         return player
     })
     if (!result) return
     if (typeof result === 'string') {
-        return interaction.editReply({ content: result, components: [] })
+        return sendMusicError(interaction, issue(result, 'expired'))
     }
-    await interaction.editReply({ content: '已將推薦歌曲加入佇列。', components: [] })
-    await MusicController.updatePlayerStatus(result, client)
+    await interaction.editReply(success('已將推薦歌曲加入佇列。'))
+    MusicController.requestRefresh(result, client)
 }
 
 export default {
     id: 'related',
     async execute(interaction: ButtonInteraction, client: PaperClient, [token]: string[] = []) {
-        if (token) return enqueuePreview(interaction, client, token)
-        await interaction.deferReply({ flags: MessageFlags.Ephemeral })
-
-        const music = client.musicManager
-        const player = await music?.getPlayer(interaction.guildId!)
-        const currentTrack = player?.currentTrack
-
-        if (!music || !player || !currentTrack) {
-            return interaction
-                .editReply({
-                    content: `${emojis.warning} | 目前沒有正在播放的音樂!`
-                })
-                .then(deleteMessageAfter)
-        }
-
-        try {
-            const query = `similar to ${currentTrack.author || ''} ${currentTrack.title}`.trim()
-            const result = await music.search({
-                query,
-                requesterId: interaction.user.id
-            })
-
-            if (result.loadType === 'error') {
-                throw new Error(result.error?.message ?? 'Music search failed')
-            }
-
-            const queuedIdentifiers = new Set([
-                currentTrack.identifier,
-                ...player.queue.map((track) => track.identifier)
-            ])
-
-            const recommendations = result.tracks
-                .filter((track) => !queuedIdentifiers.has(track.identifier))
-                .slice(0, RECOMMENDATION_LIMIT)
-
-            if (recommendations.length === 0) {
-                return interaction.editReply({
-                    content: `${emojis.warning} | 暫時找不到新的推薦歌曲，試試稍後再按一次。`
-                })
-            }
-
-            // Viewing recommendations is read-only, including for listeners in voice.
-            const components: ActionRowBuilder<ButtonBuilder>[] = []
-            const playbackKey = player.playbackId.description
-            if (playbackKey && music.isCurrent(player)) {
-                const id = randomUUID()
-                const preview: Preview = { playbackKey, tracks: recommendations }
-                try {
-                    await cacheSetJsonWithTTL(previewKey(interaction, id), preview, 120)
-                    components.push(
-                        new ActionRowBuilder<ButtonBuilder>().addComponents(
-                            new ButtonBuilder()
-                                .setCustomId(`related:${id}`)
-                                .setStyle(ButtonStyle.Primary)
-                                .setLabel('加入推薦歌曲')
-                        )
-                    )
-                } catch (error) {
-                    console.error('[Music Related] 無法暫存推薦歌曲:', error)
-                }
-            }
-
-            const embed = new EmbedBuilder()
-                .setColor(0xa3a3a3)
-                .setTitle('推薦歌曲')
-                .setDescription(
-                    recommendations
-                        .map(
-                            (track, index: number) =>
-                                `**${index + 1}.** [${track.title}](${track.uri}) · ${track.author || '未知作者'}`
-                        )
-                        .join('\n')
-                )
-                .setFooter({ text: `依照目前播放歌曲推薦 · 共 ${recommendations.length} 首` })
-
-            return interaction.editReply({ embeds: [embed], components })
-        } catch (error) {
-            console.error('[Music Related] 推薦歌曲失敗:', error)
-            return interaction.editReply({
-                content: `${emojis.outage} | 推薦歌曲時發生錯誤，請稍後再試。`
-            })
-        }
+        return token ? enqueuePreview(interaction, client, token) : routeMusic(interaction, client)
     }
 } satisfies ButtonType

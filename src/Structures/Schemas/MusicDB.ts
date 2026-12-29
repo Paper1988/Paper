@@ -10,6 +10,7 @@ const musicSchema = new Schema({
         default: 'requester'
     },
     volume: { type: Number, default: 50 },
+    stayConnected: { type: Boolean, default: false },
     autoplay: { type: Boolean, default: false },
     repeatMode: { type: Number, default: 0 }
 })

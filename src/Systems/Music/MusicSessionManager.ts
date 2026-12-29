@@ -1,3 +1,4 @@
+import { musicTrace } from './MusicOperation.js'
 export interface MusicSession {
     guildId: string
     playerId?: symbol
@@ -6,8 +7,13 @@ export interface MusicSession {
     completeController?: () => Promise<void>
     ended?: boolean
     nextControllerRefresh?: number
+    refreshQueued?: boolean
+    refreshPanel?: () => void
+    panelFailures?: number
     lyricsMessageId?: string
+    preload?: { timer?: NodeJS.Timeout; run: () => Promise<void> }
     progressUpdater?: NodeJS.Timeout
+    queueEndAnnounced?: boolean
     queueEndTimeout?: NodeJS.Timeout
 }
 
@@ -15,6 +21,25 @@ export interface MusicSession {
  * Stores Paper-owned music state independently from the underlying player implementation.
  */
 export class MusicSessionManager {
+    // Subscribers outlive individual tracks, including idle → playing transitions.
+    private readonly listeners = new Map<string, Set<() => void>>()
+    subscribe(guildId: string, listener: () => void) {
+        const group = this.listeners.get(guildId) ?? new Set<() => void>()
+        this.listeners.set(guildId, group)
+        group.add(listener)
+        return () => {
+            group.delete(listener)
+            if (!group.size && this.listeners.get(guildId) === group) this.listeners.delete(guildId)
+        }
+    }
+    retireCheckpoint?: (guildId: string) => void
+    checkpoint?: (guildId: string) => void
+    changed(guildId: string) {
+        this.peek(guildId)?.refreshPanel?.()
+        this.checkpoint?.(guildId)
+        this.listeners.get(guildId)?.forEach((listener) => listener())
+    }
+
     private readonly sessions = new Map<string, MusicSession>()
 
     private readonly pending = new Map<string, Promise<void>>()
@@ -51,7 +76,12 @@ export class MusicSessionManager {
 
     // A running job must never await its own tail.
     runExclusive<T>(guildId: string, work: () => Promise<T>): Promise<T> {
-        const result = (this.pending.get(guildId) ?? Promise.resolve()).then(work)
+        const trace = musicTrace.getStore()
+        const queued = Date.now()
+        const result = (this.pending.get(guildId) ?? Promise.resolve()).then(() => {
+            if (trace && !trace.finished) trace.queueMs = (trace.queueMs ?? 0) + Date.now() - queued
+            return work()
+        })
         const tail = result.then(
             () => undefined,
             () => undefined
@@ -61,6 +91,26 @@ export class MusicSessionManager {
             if (this.pending.get(guildId) === tail) this.pending.delete(guildId)
         })
         return result
+    }
+
+    scheduleLyrics(session: MusicSession, paused = false) {
+        const task = session.preload
+        if (!task) return
+        clearTimeout(task.timer)
+        if (paused || session.ended) return
+        task.timer = setTimeout(() => {
+            if (
+                this.peek(session.guildId) !== session ||
+                session.ended ||
+                session.preload !== task
+            ) {
+                return
+            }
+            void task.run().catch(() => {
+                /* A manual request can retry without blocking playback. */
+            })
+        }, 5000)
+        task.timer.unref?.()
     }
 
     get(guildId: string): MusicSession {
@@ -116,6 +166,8 @@ export class MusicSessionManager {
     // scheduled another check, so release the edit only after Discord confirms it.
     async finishController(session: MusicSession): Promise<void> {
         if (this.peek(session.guildId) === session) this.clearProgressUpdater(session.guildId)
+        clearTimeout(session.preload?.timer)
+        session.preload = undefined
         session.ended = true
         await session.completeController?.()
         session.completeController = undefined
@@ -134,6 +186,7 @@ export class MusicSessionManager {
         this.clearProgressUpdater(guildId)
         this.clearQueueEndTimeout(guildId)
         const session = this.peek(guildId)
+        clearTimeout(session?.preload?.timer)
         this.sessions.delete(guildId)
         if (session?.completeController) {
             void this.serialize(guildId, () => this.finishController(session))

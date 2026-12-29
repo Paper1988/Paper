@@ -1,6 +1,7 @@
 import type { MusicAdapter, MusicAdapterEvents } from '@/Systems/Music/MusicAdapter.js'
 import type { MusicSession, MusicSessionManager } from '@/Systems/Music/MusicSessionManager.js'
 import type {
+    PlaybackCheckpoint,
     MusicDiagnostics,
     MusicLoopMode,
     MusicPlayerOptions,
@@ -27,6 +28,11 @@ export class MusicManager {
         return this.adapter.getDiagnostics(guildId)
     }
 
+    shutdownRecovery?: () => Promise<void>
+    recover(checkpoint: PlaybackCheckpoint, local: MusicPlayerSnapshot | null) {
+        return this.adapter.recover?.(checkpoint, local) ?? Promise.resolve('skipped' as const)
+    }
+
     reloadNodes(): Promise<number> {
         return this.adapter.reloadNodes()
     }
@@ -37,6 +43,7 @@ export class MusicManager {
 
     async destroy(): Promise<void> {
         try {
+            await this.shutdownRecovery?.()
             await this.adapter.destroy()
         } finally {
             this.sessions.cleanupAll()
@@ -103,7 +110,7 @@ export class MusicManager {
 
     async destroyPlayer(guildId: string, reason?: string): Promise<void> {
         const session = this.sessions.peek(guildId)
-        await this.adapter.destroyPlayer(guildId, reason)
+        await this.publish(guildId, this.adapter.destroyPlayer(guildId, reason))
         if (session && this.sessions.peek(guildId) === session) this.sessions.cleanup(guildId)
     }
 
@@ -111,30 +118,48 @@ export class MusicManager {
         return this.adapter.connect(guildId, selfDeaf)
     }
 
+    private async publish<T>(guildId: string, operation: Promise<T>): Promise<T> {
+        try {
+            return await operation
+        } finally {
+            // Failed commands may also reconcile the provider's local state.
+            this.sessions.changed(guildId)
+        }
+    }
+
     play(guildId: string): Promise<void> {
-        return this.adapter.play(guildId)
+        return this.publish(guildId, this.adapter.play(guildId))
     }
 
-    pause(guildId: string): Promise<void> {
-        return this.adapter.pause(guildId)
+    async pause(guildId: string): Promise<void> {
+        const session = this.sessions.peek(guildId)
+        await this.publish(guildId, this.adapter.pause(guildId))
+        if (session && this.sessions.peek(guildId) === session) {
+            this.sessions.scheduleLyrics(session, true)
+        }
     }
 
-    resume(guildId: string): Promise<void> {
-        return this.adapter.resume(guildId)
+    async resume(guildId: string): Promise<void> {
+        const session = this.sessions.peek(guildId)
+        await this.publish(guildId, this.adapter.resume(guildId))
+        if (session && this.sessions.peek(guildId) === session) {
+            this.sessions.scheduleLyrics(session, false)
+        }
     }
 
     async stop(guildId: string): Promise<void> {
         const session = this.sessions.peek(guildId)
-        await this.adapter.stop(guildId)
+        await this.publish(guildId, this.adapter.stop(guildId))
+        if (session === this.sessions.peek(guildId)) this.sessions.retireCheckpoint?.(guildId)
         if (session) this.finishIfUnchanged(session)
     }
 
     skip(guildId: string, position?: number): Promise<void> {
-        return this.adapter.skip(guildId, position)
+        return this.publish(guildId, this.adapter.skip(guildId, position))
     }
 
     clearQueue(guildId: string): Promise<void> {
-        return this.adapter.clearQueue(guildId)
+        return this.publish(guildId, this.adapter.clearQueue(guildId))
     }
 
     private finishIfUnchanged(session: MusicSession): void {
@@ -148,49 +173,53 @@ export class MusicManager {
 
     async disconnect(guildId: string): Promise<void> {
         const session = this.sessions.peek(guildId)
-        await this.adapter.disconnect(guildId)
+        await this.publish(guildId, this.adapter.disconnect(guildId))
+        if (session === this.sessions.peek(guildId)) this.sessions.retireCheckpoint?.(guildId)
         if (session) this.finishIfUnchanged(session)
     }
 
     previous(guildId: string, index?: number): Promise<void> {
-        return this.adapter.previous(guildId, index)
+        return this.publish(guildId, this.adapter.previous(guildId, index))
     }
 
     seek(guildId: string, positionMs: number): Promise<void> {
-        return this.adapter.seek(guildId, positionMs)
+        return this.publish(guildId, this.adapter.seek(guildId, positionMs))
     }
 
-    enqueue(guildId: string, tracks: MusicTrack[]): Promise<void> {
-        return this.adapter.enqueue(guildId, tracks)
+    enqueue(guildId: string, tracks: MusicTrack[], next = false): Promise<void> {
+        return this.publish(guildId, this.adapter.enqueue(guildId, tracks, next))
     }
 
     replaceTrack(guildId: string, expected: MusicTrack, replacement: MusicTrack): Promise<boolean> {
-        return this.adapter.replaceTrack(guildId, expected, replacement)
+        return this.publish(guildId, this.adapter.replaceTrack(guildId, expected, replacement))
     }
 
     moveQueueTrack(
         guildId: string,
         from: number,
-        to: number,
+        to: number | null,
         expected: MusicTrack[]
     ): Promise<MusicTrack[] | null> {
-        return this.adapter.moveQueueTrack(guildId, from, to, expected)
+        return this.publish(guildId, this.adapter.moveQueueTrack(guildId, from, to, expected))
     }
 
     shuffle(guildId: string): Promise<void> {
-        return this.adapter.shuffle(guildId)
+        return this.publish(guildId, this.adapter.shuffle(guildId))
     }
 
     setVolume(guildId: string, volume: number): Promise<void> {
-        return this.adapter.setVolume(guildId, volume)
+        return this.publish(guildId, this.adapter.setVolume(guildId, volume))
     }
 
     setLoop(guildId: string, mode: MusicLoopMode): Promise<void> {
-        return this.adapter.setLoop(guildId, mode)
+        return this.publish(guildId, this.adapter.setLoop(guildId, mode))
     }
 
+    setStayConnected(guildId: string, enabled: boolean): Promise<void> {
+        return this.publish(guildId, this.adapter.setStayConnected(guildId, enabled))
+    }
     setAutoPlay(guildId: string, enabled: boolean): Promise<void> {
-        return this.adapter.setAutoPlay(guildId, enabled)
+        return this.publish(guildId, this.adapter.setAutoPlay(guildId, enabled))
     }
 
     on<K extends keyof MusicAdapterEvents>(

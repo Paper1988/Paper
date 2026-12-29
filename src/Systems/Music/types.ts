@@ -39,6 +39,7 @@ export interface MusicPlayerOptions {
     textChannelId: string
     selfDeaf?: boolean
     volume?: number
+    stayConnected?: boolean
     autoPlay?: boolean
     loop?: MusicLoopMode
 }
@@ -56,9 +57,11 @@ export interface MusicPlayerSnapshot {
     position: number
     currentTrack: MusicTrack | null
     previousCount: number
+    history?: MusicTrack[]
     queue: MusicTrack[]
     loop: MusicLoopMode
     autoPlay: boolean
+    stayConnected?: boolean
 }
 
 export interface MusicDiagnostics {
@@ -76,4 +79,16 @@ export interface MusicDiagnostics {
         localPlayers: number
         remotePlayers?: number
     }>
+}
+
+export interface PlaybackCheckpoint extends MusicPlayerOptions {
+    savedAt: number
+    currentTrack: MusicTrack
+    queue: MusicTrack[]
+    paused: boolean
+    position: number
+    controllerMessageId?: string
+    volume: number
+    loop: MusicLoopMode
+    autoPlay: boolean
 }

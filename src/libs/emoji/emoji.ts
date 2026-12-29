@@ -1,4 +1,6 @@
 const emojis = {
+    leave: '<:leave:1265560726240497684>',
+    speaker_mute: '<:speaker_mute:1265561998192807936>',
     correct: '<:correct:1265560254708711467>',
     swap: '<:swap:1566358374029721642>',
     musicstop: '<:musicstop:1265561125655805993>',

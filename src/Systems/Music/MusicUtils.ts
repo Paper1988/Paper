@@ -51,6 +51,14 @@ export class MusicUtils {
         return MusicUtils.millisToDuration(totalSeconds * 1000)
     }
 
+    static generateVolumeBar(volume: number): string {
+        const scale = '▁▁▂▂▂▃▃▃▄▄▅▅▆▆▆▇▇▇██'
+        const level = Math.round(
+            (Math.max(VOLUME_MIN, Math.min(volume, VOLUME_MAX)) / VOLUME_MAX) * scale.length
+        )
+        return '`' + scale.slice(0, level).padEnd(scale.length, '·') + '`'
+    }
+
     /**
      * 生成進度條字串
      */

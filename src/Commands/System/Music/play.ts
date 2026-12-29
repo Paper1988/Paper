@@ -1,15 +1,21 @@
+import {
+    showLoading,
+    deferMusic,
+    issue,
+    problems,
+    fromFailure,
+    sendMusicError
+} from '@/Systems/Music/MusicFeedback.js'
 import { authorizeMusic } from '@/Systems/Music/MusicPermissions.js'
 import type { PaperClient } from '@/Structures/classes/PaperClient.js'
-import { deleteMessageAfter } from '@/libs/utils/messageUtils.js'
 import { MusicController } from '@/Systems/Music/MusicController.js'
 import { MusicRepository } from '@/Systems/Music/MusicRepository.js'
 import type { MusicManager } from '@/Systems/Music/MusicManager.js'
 import type { MusicPlayerSnapshot } from '@/Systems/Music/types.js'
-import emojis from '@/libs/emoji/emoji.js'
 import { Logger } from '@/libs/utils/logger.js'
 import { cacheDel, cacheGetJson } from '@/libs/utils/redis.js'
 import type { SubCommandType } from '@/typings/command.js'
-import { ChatInputCommandInteraction, EmbedBuilder, GuildMember } from 'discord.js'
+import { ChatInputCommandInteraction, GuildMember } from 'discord.js'
 
 interface CachedTrack {
     title: string
@@ -31,16 +37,14 @@ export default {
         const skip = options.getBoolean('skip', false)
         const search = options.getString('search')!
 
-        await interaction.reply({
-            content: `${emojis.discord_loading} | 處理請求中...`
-        })
-
+        await deferMusic(interaction)
         if (!(await MusicController.validateVoiceChannel(interaction, client, voiceChannel))) return
 
         try {
             const music = client.musicManager
-            if (!music) throw new Error('Music manager is not initialized')
+            if (!music) return sendMusicError(interaction, problems.unavailable)
 
+            await showLoading(interaction, '正在搜尋歌曲…')
             const actualSearchValue = await resolveSearchQuery(interaction, search)
             if (!actualSearchValue) return
 
@@ -52,44 +56,55 @@ export default {
             if (!(await validateSearchResult(interaction, result))) return
 
             const settings = await MusicRepository.fetchGuildSettings(guild!.id)
-            const checkVoice = () =>
-                authorizeMusic(interaction, client, 'enqueue', voiceChannel!.id)
-            if (!(await checkVoice())) return
-            const player = await music.getOrCreatePlayer({
-                guildId: guild!.id,
-                voiceChannelId: voiceChannel!.id,
-                textChannelId: channel!.id,
-                volume: settings.volume,
-                loop: settings.repeatMode,
-                autoPlay: settings.autoplay
-            })
-            const checkPlayback = () =>
-                authorizeMusic(
-                    interaction,
-                    client,
-                    skip && player.currentTrack ? 'track' : 'enqueue',
-                    voiceChannel!.id
-                )
-            const before = await checkPlayback()
-            if (!before) return
-            if (before.player?.playbackId !== player.playbackId) {
-                return interaction.editReply('播放狀態已變更，請重新操作。')
-            }
-            await addTracksToQueue(music, guild!.id, result)
-            const after = await checkPlayback()
-            if (!after) return
-            const latest = after.player
-            if (latest && latest.playbackId === player.playbackId) {
-                await handlePlayback(music, latest, skip && !!player.currentTrack)
-            }
+            const added = await client.musicSessions.runExclusive(guild!.id, async () => {
+                const checkVoice = () =>
+                    authorizeMusic(interaction, client, 'enqueue', voiceChannel!.id)
+                if (!(await checkVoice())) return
+                const player = await music.getOrCreatePlayer({
+                    guildId: guild!.id,
+                    voiceChannelId: voiceChannel!.id,
+                    textChannelId: channel!.id,
+                    volume: settings.volume,
+                    loop: settings.repeatMode,
+                    stayConnected: settings.stayConnected,
+                    autoPlay: settings.autoplay
+                })
+                const checkPlayback = () =>
+                    authorizeMusic(
+                        interaction,
+                        client,
+                        skip && player.currentTrack ? 'track' : 'enqueue',
+                        voiceChannel!.id
+                    )
+                const before = await checkPlayback()
+                if (!before) return
+                if (before.player?.playbackId !== player.playbackId) {
+                    await sendMusicError(interaction, problems.stale)
+                    return
+                }
+                await addTracksToQueue(music, guild!.id, result)
+                const after = await checkPlayback()
+                if (!after) return
+                const latest = after.player
+                if (latest && latest.playbackId === player.playbackId) {
+                    await handlePlayback(music, latest, skip && !!player.currentTrack)
+                }
 
+                return true
+            })
+            if (!added) return
             await interaction.deleteReply().catch(() => {})
 
             if (search.startsWith('tk_')) {
-                await cacheDel(`music:track:${interaction.user.id}:${search}`)
+                await cacheDel(`music:track:${interaction.user.id}:${search}`).catch((error) =>
+                    Logger.error('清除搜尋快取失敗', error)
+                )
             }
         } catch (error) {
-            await handlePlaybackError(interaction, error)
+            await sendMusicError(
+                interaction,
+                fromFailure(error, issue('播放失敗，請稍後再試。', 'service'))
+            )
         }
     }
 } as SubCommandType
@@ -110,18 +125,7 @@ async function resolveSearchQuery(
         })
 
         if (!trackInfo) {
-            await interaction
-                .editReply({
-                    content: '',
-                    embeds: [
-                        new EmbedBuilder()
-                            .setColor('Red')
-                            .setDescription(
-                                `${emojis.warning} | 此搜尋結果已過期，請重新搜尋歌曲。`
-                            )
-                    ]
-                })
-                .then(deleteMessageAfter)
+            await sendMusicError(interaction, issue('搜尋結果已過期，請重新搜尋歌曲。', 'expired'))
             return null
         }
         return trackInfo.uri
@@ -131,19 +135,10 @@ async function resolveSearchQuery(
     const isYouTube = cleanUrl.includes('youtube.com') || cleanUrl.includes('youtu.be')
 
     if (isYouTube) {
-        await interaction
-            .editReply({
-                content: '',
-                embeds: [
-                    new EmbedBuilder()
-                        .setColor('Red')
-                        .setTitle('拒絕請求')
-                        .setDescription(
-                            `${emojis.warning} | Discord禁止機器人播放來自Youtube的連結！請使用搜尋功能來播放歌曲。`
-                        )
-                ]
-            })
-            .then(deleteMessageAfter)
+        await sendMusicError(
+            interaction,
+            issue('不支援直接播放 YouTube 連結，請改用歌名搜尋。', 'invalid')
+        )
         return null
     }
 
@@ -159,16 +154,12 @@ async function validateSearchResult(
 ): Promise<boolean> {
     if (result.loadType === 'error' || result.error) {
         Logger.error('搜尋發生錯誤:', result.error?.message ?? 'Unknown error')
-        await interaction
-            .editReply({ content: `${emojis.outage} | 發生未知錯誤，請稍後再試!` })
-            .then(deleteMessageAfter)
+        await sendMusicError(interaction, problems.unavailable)
         return false
     }
 
     if (result.loadType === 'empty' || result.tracks.length === 0) {
-        await interaction
-            .editReply({ content: `${emojis.warning} | 找不到相關的歌曲` })
-            .then(deleteMessageAfter)
+        await sendMusicError(interaction, problems.noResults)
         return false
     }
 
@@ -201,25 +192,6 @@ async function handlePlayback(
     } else if (!player.playing && !player.paused) {
         await music.play(player.guildId)
     }
-}
-
-/**
- * 處理播放失敗的錯誤
- */
-async function handlePlaybackError(interaction: ChatInputCommandInteraction, error: unknown) {
-    Logger.error('播放歌曲時發生錯誤:', error)
-    const embed = new EmbedBuilder().setColor('Red').setTitle('發生錯誤').setTimestamp()
-
-    await interaction
-        .editReply({
-            content: '',
-            embeds: [
-                embed.setDescription(
-                    `${emojis.outage} | 播放歌曲時發生錯誤: ${error instanceof Error ? error.message : '未知錯誤'}`
-                )
-            ]
-        })
-        .then(deleteMessageAfter)
 }
 
 function sanitizeSpotifyUrl(url: string): string {

@@ -4,7 +4,8 @@
  */
 export function cleanGeniusLyrics(input: string): string {
     const lyrics = input.replace(/\r\n?/g, '\n').trim()
-    const sectionHeader = /\[(?:intro|verse|pre[- ]?chorus|chorus|post[- ]?chorus|refrain|hook|bridge|outro|interlude|breakdown|instrumental|part|drop|spoken|skit)\b[^\]]*\]/i
+    const sectionHeader =
+        /\[(?:intro|verse|pre[- ]?chorus|chorus|post[- ]?chorus|refrain|hook|bridge|outro|interlude|breakdown|instrumental|part|drop|spoken|skit)\b[^\]]*\]/i
     const match = sectionHeader.exec(lyrics)
 
     if (!match || match.index === undefined || match.index === 0) return lyrics

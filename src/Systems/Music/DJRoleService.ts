@@ -1,10 +1,6 @@
+import { issue, problems, sendMusicError } from '@/Systems/Music/MusicFeedback.js'
 import MusicDB from '@/Structures/Schemas/MusicDB.js'
-import {
-    MessageFlags,
-    PermissionFlagsBits,
-    type ChatInputCommandInteraction,
-    type Guild
-} from 'discord.js'
+import { PermissionFlagsBits, type ChatInputCommandInteraction, type Guild } from 'discord.js'
 
 /** Only the server owner or a guild administrator can configure DJ access. */
 export async function authorizeDJRoleManager(
@@ -12,10 +8,7 @@ export async function authorizeDJRoleManager(
 ): Promise<Guild | null> {
     const guild = interaction.guild
     if (!guild) {
-        await interaction.reply({
-            content: '此指令只能在 Discord 伺服器中使用。',
-            flags: MessageFlags.Ephemeral
-        })
+        await sendMusicError(interaction, problems.guild)
         return null
     }
 
@@ -24,10 +17,10 @@ export async function authorizeDJRoleManager(
         interaction.memberPermissions?.has(PermissionFlagsBits.Administrator) === true
 
     if (!canConfigure) {
-        await interaction.reply({
-            content: '你需要「管理員」權限才能設定 DJ 權限。',
-            flags: MessageFlags.Ephemeral
-        })
+        await sendMusicError(
+            interaction,
+            issue('你需要「管理員」權限才能設定 DJ 權限。', 'permission')
+        )
         return null
     }
 

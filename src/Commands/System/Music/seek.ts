@@ -1,9 +1,18 @@
+import emojis from '@/libs/emoji/emoji.js'
+import {
+    success,
+    deferMusic,
+    issue,
+    problems,
+    fromFailure,
+    sendMusicError
+} from '@/Systems/Music/MusicFeedback.js'
+import { seekLatest } from '@/Systems/Music/MusicOperation.js'
+import { MusicController } from '@/Systems/Music/MusicController.js'
 import { authorizeMusic } from '@/Systems/Music/MusicPermissions.js'
 import type { PaperClient } from '@/Structures/classes/PaperClient.js'
-import { deleteMessageAfter } from '@/libs/utils/messageUtils.js'
-import emojis from '@/libs/emoji/emoji.js'
 import type { SubCommandType } from '@/typings/command'
-import { ChatInputCommandInteraction, MessageFlags } from 'discord.js'
+import { ChatInputCommandInteraction } from 'discord.js'
 
 export default {
     subCommand: 'music.seek',
@@ -15,48 +24,37 @@ export default {
         if (!access) return
         const { player } = access
         if (!music || !player?.currentTrack) {
-            return await interaction
-                .reply({
-                    content: `${emojis.warning} | 目前沒有正在播放的音樂!`,
-                    flags: MessageFlags.Ephemeral
-                })
-                .then(deleteMessageAfter)
+            return await sendMusicError(interaction, problems.idle)
         }
 
-        const position = options.getString('time')!
+        const position = options.getString('time', true).trim()
+        if (!/^\d+(?::[0-5]?\d)?$/.test(position)) return sendMusicError(interaction, problems.time)
+        const milliseconds =
+            position.split(':').reduce((total, part) => total * 60 + Number(part), 0) * 1000
+        if (!Number.isSafeInteger(milliseconds)) return sendMusicError(interaction, problems.time)
 
-        let milliseconds: number | undefined
-
-        if (position.includes(':')) {
-            const [minutes, seconds] = position.split(':')
-            if (!minutes || !seconds) {
-                return interaction.reply({
-                    content: `${emojis.warning} | 無效的時間格式!`,
-                    flags: MessageFlags.Ephemeral
-                })
+        await deferMusic(interaction)
+        try {
+            if (
+                !(await seekLatest(
+                    client,
+                    player,
+                    milliseconds,
+                    async () => !!(await authorizeMusic(interaction, client, 'track'))
+                ))
+            ) {
+                return
             }
-            milliseconds = (parseInt(minutes!) * 60 + parseInt(seconds!)) * 1000
-        } else {
-            if (!position) {
-                return interaction.reply({
-                    content: `${emojis.warning} | 無效的時間格式!`,
-                    flags: MessageFlags.Ephemeral
-                })
-            }
-            milliseconds = parseInt(position) * 1000
+        } catch (error) {
+            return sendMusicError(
+                interaction,
+                fromFailure(error, issue('無法確認播放位置，請先查看播放面板。', 'service'))
+            )
         }
-
-        if (milliseconds === undefined || isNaN(milliseconds)) {
-            return interaction.reply({
-                content: `${emojis.warning} | 無效的時間格式!`,
-                flags: MessageFlags.Ephemeral
-            })
-        }
-
-        await music.seek(player.guildId, milliseconds)
-        return interaction.reply({
-            content: `<:rightarrow:1265561736593801276> | 成功跳至 **\`${secondsToDuration(milliseconds / 1000)}\`**`
-        })
+        MusicController.requestRefresh(player, client)
+        return interaction.editReply(
+            success(`成功跳至 **\`${secondsToDuration(milliseconds / 1000)}\`**`, emojis.rightarrow)
+        )
     }
 } as SubCommandType
 

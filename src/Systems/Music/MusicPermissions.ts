@@ -1,6 +1,7 @@
+import { issue, problems, sendMusicError } from '@/Systems/Music/MusicFeedback.js'
 import type { PaperClient } from '@/Structures/classes/PaperClient.js'
 import MusicDB from '@/Structures/Schemas/MusicDB.js'
-import { MessageFlags, type GuildMember, type RepliableInteraction } from 'discord.js'
+import { type GuildMember, type RepliableInteraction } from 'discord.js'
 import type { MusicPlayerSnapshot } from './types.js'
 
 export type MusicScope = 'read' | 'enqueue' | 'track' | 'player' | 'volume'
@@ -104,7 +105,6 @@ export async function authorizeMusic(
         if (!reason) return access
         content = reason
     }
-    if (interaction.deferred || interaction.replied) await interaction.editReply({ content })
-    else await interaction.reply({ content, flags: MessageFlags.Ephemeral })
+    await sendMusicError(interaction, member ? issue(content, 'permission') : problems.guild)
     return null
 }

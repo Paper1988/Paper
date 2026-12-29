@@ -1,7 +1,9 @@
+import { success, issue, sendMusicError } from '@/Systems/Music/MusicFeedback.js'
+import { Logger } from '@/libs/utils/logger.js'
 import type { PaperClient } from '@/Structures/classes/PaperClient.js'
 import { bindDJRole, authorizeDJRoleManager } from '@/Systems/Music/DJRoleService.js'
 import type { SubCommandType } from '@/typings/command.js'
-import { MessageFlags, PermissionFlagsBits, type ChatInputCommandInteraction, type Role } from 'discord.js'
+import { PermissionFlagsBits, type ChatInputCommandInteraction, type Role } from 'discord.js'
 
 export default {
     subCommand: 'music.dj.create',
@@ -9,12 +11,12 @@ export default {
         const guild = await authorizeDJRoleManager(interaction)
         if (!guild) return
 
-        const botMember = guild.members.me ?? await guild.members.fetchMe().catch(() => null)
+        const botMember = guild.members.me ?? (await guild.members.fetchMe().catch(() => null))
         if (!botMember?.permissions.has(PermissionFlagsBits.ManageRoles)) {
-            return interaction.reply({
-                content: 'Paper 需要「管理身分組」權限才能建立 DJ 身份組。',
-                flags: MessageFlags.Ephemeral
-            })
+            return sendMusicError(
+                interaction,
+                issue('Paper 需要「管理身分組」權限才能建立 DJ 身分組。', 'permission')
+            )
         }
 
         const roleName = interaction.options.getString('name')?.trim() || 'DJ'
@@ -30,16 +32,17 @@ export default {
             if (createdRole) {
                 await createdRole.delete('DJ role database binding failed').catch(() => undefined)
             }
-            console.error('[Music DJ Create] Failed to create or bind role:', error)
-            return interaction.reply({
-                content: '建立或綁定 DJ 身份組失敗，請確認 Paper 的身分組權限及資料庫連線。',
-                flags: MessageFlags.Ephemeral
-            })
+            Logger.error('[Music DJ Create] Failed to create or bind role:', error)
+            return sendMusicError(
+                interaction,
+                issue('建立或綁定 DJ 身分組失敗，請確認 Paper 的身分組權限後再試。', 'permission')
+            )
         }
 
-        return interaction.reply({
-            content: `已建立並綁定 DJ 身份組：${createdRole}。之後即使更改名稱，也不會影響音樂控制權限。`,
-            flags: MessageFlags.Ephemeral
-        })
+        return interaction.editReply(
+            success(
+                `已建立並綁定 DJ 身份組：${createdRole}。之後即使更改名稱，也不會影響音樂控制權限。`
+            )
+        )
     }
 } as SubCommandType

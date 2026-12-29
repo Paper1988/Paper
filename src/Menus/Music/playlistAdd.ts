@@ -1,81 +1,18 @@
-import Playlist from '@/Structures/Schemas/Playlist.js'
-import type { PaperClient } from '@/Structures/classes/PaperClient.js'
-import emojis from '@/libs/emoji/emoji.js'
-import { Logger } from '@/libs/utils/logger.js'
-import type { MenuType } from '@/typings/component.js'
-import { MessageFlags, type AnySelectMenuInteraction } from 'discord.js'
-import type { MusicTrack } from '@/Systems/Music/types.js'
-
+import { success, feedback, issue, sendMusicError } from '@/Systems/Music/MusicFeedback.js'
+import { MessageFlags, type StringSelectMenuInteraction } from 'discord.js'
+import { lookup } from '@/Systems/Music/interactions/Session.js'
+import { saveSong } from '@/Systems/Music/interactions/Library.js'
 export default {
     id: 'playlist-add',
-    async execute(interaction: AnySelectMenuInteraction, client: PaperClient) {
-        if (!interaction.isStringSelectMenu()) return
-        const [_, userId, playlistName] = interaction.customId.split(':')
-        if (userId !== interaction.user.id) {
-            return interaction.reply({
-                content: `${emojis.warning} | 你只能將歌曲加入自己的播放清單`,
-                flags: MessageFlags.Ephemeral
-            })
+    async execute(i: StringSelectMenuInteraction) {
+        const data = lookup(i, i.customId.split(':')[1]!, true)
+        const track = data?.tracks[Number(i.values[0])]
+        if (!data?.playlist || !track || data.kind !== 'save') {
+            return sendMusicError(i, issue('選單已失效，請重新搜尋。', 'expired'))
         }
-        const selectedSongUrl = interaction.values[0]
-
-        if (!client.musicManager) {
-            return interaction.reply({
-                content: `${emojis.outage} | 發生未知錯誤`,
-                flags: MessageFlags.Ephemeral
-            })
-        }
-
-        try {
-            const result = await client.musicManager.search({
-                query: selectedSongUrl!,
-                requesterId: interaction.user.id
-            })
-
-            if (!result.tracks.length || !result.tracks[0]) {
-                return interaction.reply({
-                    content: `${emojis.warning} | 找不到相關的歌曲`,
-                    flags: MessageFlags.Ephemeral
-                })
-            }
-
-            const track = result.tracks[0] as MusicTrack
-
-            const playlist = await Playlist.findOne({
-                userId: interaction.user.id,
-                name: playlistName
-            })
-
-            if (!playlist) {
-                return interaction.reply({
-                    content: `${emojis.warning} | 找不到指定的播放清單`,
-                    flags: MessageFlags.Ephemeral
-                })
-            }
-
-            playlist.songs.push({
-                title: track.title,
-                url: track.uri,
-                duration: track.duration,
-                thumbnail: track.artworkUrl,
-                uploader: {
-                    name: track.author || '未知'
-                },
-                addedAt: new Date()
-            })
-
-            await playlist.save()
-
-            await interaction.reply({
-                content: `**${track.title}** 已成功加入播放清單`,
-                flags: MessageFlags.Ephemeral
-            })
-        } catch (error: any) {
-            Logger.error('將歌曲加入播放清單時發生錯誤:', error.stack)
-            await interaction.reply({
-                content: `${emojis.outage} | 將歌曲加入播放清單時發生錯誤`,
-                flags: MessageFlags.Ephemeral
-            })
-        }
+        if (i.message.flags.has(MessageFlags.Ephemeral)) await i.deferUpdate()
+        else await i.deferReply({ flags: MessageFlags.Ephemeral })
+        const result = await saveSong(i.user.id, track, [data.playlist])
+        await i.editReply(typeof result === 'string' ? success(result) : feedback(result))
     }
-} satisfies MenuType
+}

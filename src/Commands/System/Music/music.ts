@@ -1,3 +1,4 @@
+import { Logger } from '@/libs/utils/logger.js'
 import { PaperClient } from '@/Structures/classes/PaperClient.js'
 import { cacheGetJson, cacheSetJsonWithTTL } from '@/libs/utils/redis.js'
 import { randomUUID } from 'crypto'
@@ -25,6 +26,19 @@ export default {
         .setDescription('Music system')
         .setDescriptionLocalization('zh-TW', '音樂系統')
         .setDescriptionLocalization('ja', '音楽システム')
+        .addSubcommand((s) =>
+            s
+                .setName('247')
+                .setDescription('Stay in voice after the queue ends')
+                .setDescriptionLocalization('zh-TW', '切換 24/7 語音常駐，佇列播完後留在頻道')
+                .addBooleanOption((o) =>
+                    o
+                        .setName('enabled')
+                        .setNameLocalization('zh-TW', '啟用')
+                        .setDescription('Enable or disable 24/7, omit to toggle')
+                        .setDescriptionLocalization('zh-TW', '指定開關狀態，省略則切換')
+                )
+        )
         .addSubcommand((subcommand) =>
             subcommand
                 .setName('play')
@@ -133,28 +147,12 @@ export default {
         )
         .addSubcommand((sub) =>
             sub
-                .setName('settings')
-                .setNameLocalization('zh-TW', '選項')
-                .setNameLocalization('ja', 'オプション')
-                .setDescription('The options of the song')
-                .setDescriptionLocalization('zh-TW', '⚙歌曲設定')
-                .setDescriptionLocalization('ja', '⚙曲の設定')
-                .addStringOption((options) =>
-                    options
-                        .setName('options')
-                        .setDescription('請選擇一個控制項目')
-                        .setRequired(true)
-                        .addChoices(
-                            { name: '顯示播放佇列', value: 'queue' },
-                            { name: '播放上一首歌曲', value: 'previous' },
-                            { name: '暫停/恢復播放歌曲', value: 'togglePause' },
-                            { name: '跳過歌曲', value: 'skip' },
-                            { name: '停止音樂', value: 'stop' },
-                            { name: '隨機播放', value: 'shuffle' },
-                            { name: '切換自動播放', value: 'autoplay' },
-                            { name: '切換重複播放', value: 'repeat' }
-                        )
-                )
+                .setName('panel')
+                .setNameLocalization('zh-TW', '控制面板')
+                .setNameLocalization('ja', 'コントロールパネル')
+                .setDescription('Open the music panel or Dashboard')
+                .setDescriptionLocalization('zh-TW', '前往播放控制面板或 Dashboard')
+                .setDescriptionLocalization('ja', '再生パネルまたはダッシュボードを開く')
         )
         .addSubcommand((sub) =>
             sub
@@ -313,7 +311,7 @@ export default {
                 regionCode = regionMap[userLocale] || regionCode
 
                 const cacheKey = `music:trending:${regionCode}`
-                let cachedResults = await cacheGetJson<{
+                const cachedResults = await cacheGetJson<{
                     choices: { name: string; value: string }[]
                     timestamp: number
                 }>(cacheKey)
@@ -401,7 +399,7 @@ export default {
             const searchTerm = value.replace(/\s+/g, ' ').trim()
 
             const searchCacheKey = `music:search:${interaction.user.id}:${Buffer.from(searchTerm).toString('base64').slice(0, 100)}`
-            let cachedSearchResults = await cacheGetJson<{
+            const cachedSearchResults = await cacheGetJson<{
                 choices: { name: string; value: string }[]
                 timestamp: number
             }>(searchCacheKey)
@@ -490,7 +488,7 @@ export default {
 
             return await interaction.respond(filtered)
         } catch (error) {
-            console.error('音樂搜尋時發生錯誤:', error)
+            Logger.error('音樂搜尋時發生錯誤:', error)
             return await interaction.respond([])
         }
     }

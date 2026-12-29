@@ -3,6 +3,8 @@ import Genius from 'genius-lyrics-axios'
 import { cleanGeniusLyrics } from './cleanGeniusLyrics.js'
 
 type Recording = {
+    instrumental?: boolean
+    duration?: number
     id: number
     trackName: string
     artistName: string
@@ -11,6 +13,7 @@ type Recording = {
 }
 
 type Match = {
+    instrumental?: boolean
     source: string
     title: string
     artist: { name: string }
@@ -32,15 +35,18 @@ export function parseLrc(input?: string | null): TimedLine[] {
     return lines.sort((a, b) => a.time - b.time)
 }
 
-async function searchLrcLib(title: string, author: string) {
+async function searchLrcLib(title: string, author: string, durationMs?: number) {
     const artist = author.replace(/\s*-\s*Topic$/i, '').trim()
     // Japanese music videos often repeat the artist before a translated title.
     // Split only when the credit matches the channel, preserving slashes in song names.
     const credit = title.match(/^(.+?)\s+\/\s+(.+?)(?:\s+[-–—]\s+.*)?$/u)
     const track = credit && credit[2]?.trim() === artist ? credit[1]! : title
-    const name = track
+    const cleaned = track
         .replace(/\s*[[(](?:official\s+)?(?:music video|video|audio|lyrics?|mv)[\])]\s*$/i, '')
         .trim()
+    // YouTube uploads frequently repeat the channel credit in the title.
+    const prefix = cleaned.match(/^(.+?)\s+[-–—]\s+(.+)$/u)
+    const name = prefix && prefix[1]?.toLowerCase() === artist.toLowerCase() ? prefix[2]! : cleaned
     const query = new URLSearchParams({ track_name: name })
     if (artist) query.set('artist_name', artist)
     const response = await fetch(`https://lrclib.net/api/search?${query}`, {
@@ -52,6 +58,34 @@ async function searchLrcLib(title: string, author: string) {
     const score = (record: Recording) =>
         (record.trackName.toLowerCase() === name.toLowerCase() ? 2 : 0) +
         (record.artistName.toLowerCase() === artist.toLowerCase() ? 1 : 0)
+    // A fuzzy result or another version alone cannot establish an instrumental.
+    const exact = records.filter(
+        (record) =>
+            artist &&
+            score(record) === 3 &&
+            (!durationMs ||
+                !record.duration ||
+                Math.abs(record.duration * 1000 - durationMs) <= 3000)
+    )
+    if (
+        exact.length &&
+        exact.every(
+            (record) =>
+                record.instrumental === true &&
+                !record.plainLyrics?.trim() &&
+                !record.syncedLyrics?.trim()
+        )
+    ) {
+        return [
+            {
+                source: 'LRCLIB',
+                title: name,
+                artist: { name: artist },
+                instrumental: true,
+                lyrics: async () => ''
+            }
+        ]
+    }
     return records
         .filter((record) => record.plainLyrics?.trim() || record.syncedLyrics?.trim())
         .sort((a, b) => score(b) - score(a))
@@ -77,13 +111,16 @@ async function searchLrcLib(title: string, author: string) {
 export async function searchLyrics(
     title: string,
     author: string,
-    loadNative: () => Promise<TrackLyrics | null>
+    loadNative: () => Promise<TrackLyrics | null>,
+    durationMs?: number
 ): Promise<Match[]> {
     const matches: Match[] = []
+    let failure: unknown
     try {
-        matches.push(...(await searchLrcLib(title, author)))
-    } catch {
-        // Native lookup uses the encoded track even when metadata search fails.
+        matches.push(...(await searchLrcLib(title, author, durationMs)))
+        if (matches[0]?.instrumental) return matches
+    } catch (error) {
+        failure = error
     }
     if (!matches[0]?.lines?.some((line) => line.text)) {
         try {
@@ -100,37 +137,33 @@ export async function searchLyrics(
                 else matches.push(match)
             }
         } catch (error) {
-            if (!matches.length) {
-                const plain = await searchGenius(title, author)
-                if (plain.length) return plain
-                throw error
-            }
+            failure = error
         }
     }
-    return matches.length ? matches.slice(0, 6) : searchGenius(title, author)
+    if (matches.length) return matches.slice(0, 6)
+    const plain = await searchGenius(title, author)
+    if (!plain.length && failure) throw failure
+    return plain
 }
 
 async function searchGenius(title: string, author: string): Promise<Match[]> {
-    try {
-        const genius = new Genius.Client(undefined, { requestOptions: { timeout: 2200 } })
-        const songs = await genius.songs.search([title, author].filter(Boolean).join(' '))
-        const first = songs[0]
-        // Check the first page before caching, since search can succeed while lyrics fail.
-        if (first) {
-            const initial = cleanGeniusLyrics(await first.lyrics())
-            if (initial) {
-                return songs.slice(0, 6).map((song) => ({
-                    source: 'Genius',
-                    title: song.title,
-                    artist: song.artist,
-                    url: song.url,
-                    lyrics: async () =>
-                        song === first ? initial : cleanGeniusLyrics(await song.lyrics())
-                }))
-            }
+    const genius = new Genius.Client(undefined, { requestOptions: { timeout: 2200 } })
+    const songs = await genius.songs.search([title, author].filter(Boolean).join(' '))
+    const first = songs[0]
+    // Check the first page before caching, since search can succeed while lyrics fail.
+    if (first) {
+        const initial = cleanGeniusLyrics(await first.lyrics())
+        if (initial) {
+            return songs.slice(0, 6).map((song) => ({
+                source: 'Genius',
+                title: song.title,
+                artist: song.artist,
+                url: song.url,
+                lyrics: async () =>
+                    song === first ? initial : cleanGeniusLyrics(await song.lyrics())
+            }))
         }
-    } catch {
-        // The other providers completed without finding a match.
     }
+
     return []
 }

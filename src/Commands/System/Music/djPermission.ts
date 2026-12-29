@@ -1,7 +1,8 @@
+import { success, issue, sendMusicError } from '@/Systems/Music/MusicFeedback.js'
 import MusicDB from '@/Structures/Schemas/MusicDB.js'
 import { authorizeDJRoleManager } from '@/Systems/Music/DJRoleService.js'
 import type { SubCommandType } from '@/typings/command.js'
-import { MessageFlags, type ChatInputCommandInteraction } from 'discord.js'
+import { type ChatInputCommandInteraction } from 'discord.js'
 
 export default {
     subCommand: 'music.dj.permission',
@@ -10,19 +11,17 @@ export default {
         if (!guild) return
         const mode = interaction.options.getString('mode', true)
         if (!['strict', 'requester', 'everyone'].includes(mode)) {
-            return interaction.reply({
-                content: '無效的 DJ 權限模式。',
-                flags: MessageFlags.Ephemeral
-            })
+            return sendMusicError(interaction, issue('無效的 DJ 權限模式。', 'invalid'))
         }
         await MusicDB.findOneAndUpdate(
             { GuildID: guild.id },
             { $set: { DJPermissionMode: mode } },
             { upsert: true, runValidators: true }
         )
-        return interaction.reply({
-            content: `已將 DJ 不在語音頻道時的權限模式設定為 ${mode}。啟用 DJ 模式並綁定有效的 DJ 身份組後生效。`,
-            flags: MessageFlags.Ephemeral
-        })
+        return interaction.editReply(
+            success(
+                `已將 DJ 不在語音頻道時的權限模式設定為 ${mode}。啟用 DJ 模式並綁定有效的 DJ 身份組後生效。`
+            )
+        )
     }
 } as SubCommandType

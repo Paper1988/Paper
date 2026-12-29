@@ -8,7 +8,7 @@ import volumeCommand from '@/Commands/System/Music/volume.js'
 import volumeUp from '@/Buttons/Music/volumeUp.js'
 import volumeDown from '@/Buttons/Music/volumeDown.js'
 import { Collection, type ChatInputCommandInteraction, type ButtonInteraction } from 'discord.js'
-import settingsCommand from '@/Commands/System/Music/settings.js'
+import { execute as executeControl } from '@/Systems/Music/interactions/Router.js'
 import { ApiServer } from '@/api/server.js'
 
 describe('Dashboard music integration', () => {
@@ -31,9 +31,13 @@ describe('Dashboard music integration', () => {
             }
         }
         members.set(id, { id, guild, roles: { cache: roles }, voice })
-        const currentTrack = { requesterId: 'other', playbackSource: 'soundcloud' }
+        const currentTrack = { duration: 60000, requesterId: 'other', playbackSource: 'soundcloud' }
+        const playbackId = Symbol('test-playback')
+        let seeks = 0
         let pauses = 0
         let shuffles = 0
+        let stayConnected = false,
+            persisted = false
         let volume = 80
         const client = {
             isReady: () => true,
@@ -42,6 +46,8 @@ describe('Dashboard music integration', () => {
             musicManager: {
                 isCurrent: () => true,
                 getPlayer: async () => ({
+                    stayConnected,
+                    playbackId,
                     guildId,
                     voiceChannelId: 'vc',
                     volume,
@@ -50,8 +56,14 @@ describe('Dashboard music integration', () => {
                     queue: [{}, {}],
                     position: 123
                 }),
+                seek: async () => {
+                    seeks++
+                },
                 shuffle: async () => {
                     shuffles++
+                },
+                setStayConnected: async (_: string, value: boolean) => {
+                    stayConnected = value
                 },
                 setVolume: async (_: string, value: number) => {
                     volume = value
@@ -80,9 +92,13 @@ describe('Dashboard music integration', () => {
             process.env.PAPER_API_SECRET = 'test'
             MusicDB.findOneAndUpdate = (async (
                 filter: unknown,
-                change: { $set: { volume: number } }
+                change: { $set: { volume: number; stayConnected?: boolean } }
             ) => {
                 assert.deepEqual(filter, { GuildID: guildId })
+                if (change.$set.stayConnected !== undefined) {
+                    persisted = change.$set.stayConnected
+                    return settings
+                }
                 settings.volume = change.$set.volume
                 writes.push(settings.volume)
                 return settings
@@ -107,7 +123,46 @@ describe('Dashboard music integration', () => {
             assert.equal(pauses, 0)
             roles.add('dj')
             assert.equal((await pause()).statusCode, 200)
+            assert.equal(queue.playbackId, 'test-playback')
+            const staleLyrics = await app.inject({
+                url: base + '/lyrics?index=0&playbackId=old',
+                headers
+            })
+            assert.equal(staleLyrics.statusCode, 409)
+            assert.equal(staleLyrics.json().code, 'STALE_PLAYBACK')
+            const post = (path: string, payload: Record<string, unknown>) =>
+                app.inject({
+                    method: 'POST',
+                    url: base + '/' + path,
+                    headers: { ...headers, 'x-request-id': 'request-123' },
+                    payload
+                })
+            const stale = await post('seek', { position: 400, playbackId: 'old' })
+            assert.equal(stale.statusCode, 409)
+            assert.equal(stale.json().code, 'STALE_PLAYBACK')
+            assert.equal(stale.headers['x-request-id'], 'request-123')
+            assert.equal(seeks, 0)
+            assert.equal(
+                (await post('control', { action: 'pause', playbackId: 'old' })).statusCode,
+                409
+            )
+            assert.equal(pauses, 1)
+            const valid = await post('seek', { position: 400, playbackId: queue.playbackId })
+            assert.equal(valid.statusCode, 200)
+            assert.equal(valid.json().position, 123)
+            assert.equal(seeks, 1)
+            const stay = (value: unknown) =>
+                post('control', { action: 'stayConnected', value, playbackId: queue.playbackId })
+            assert.equal((await stay('yes')).statusCode, 400)
+            assert.equal((await stay(true)).json().stayConnected, true)
+            assert.equal(persisted, true)
+            assert.equal(
+                (await app.inject({ url: base + '/queue', headers })).json().stayConnected,
+                true
+            )
             roles.clear()
+            assert.equal((await stay(false)).statusCode, 403)
+            assert.equal(persisted, true)
             currentTrack.requesterId = id
             assert.equal((await pause()).statusCode, 200)
             const control = (action: string, value?: number) =>
@@ -133,11 +188,21 @@ describe('Dashboard music integration', () => {
             assert.deepEqual(writes, [70, 10])
             assert.equal((await MusicRepository.fetchGuildSettings(guildId)).volume, 10)
             assert.equal((await control('volume', 101)).statusCode, 400)
+            client.musicSessions.begin(guildId, Symbol(), playbackId)
+            client.musicSessions.setControllerMessageId(guildId, 'panel')
             const interaction = {
+                customId: 'volumeUp',
+                message: { id: 'panel' },
+                isStringSelectMenu: () => false,
+                isModalSubmit: () => false,
                 guild,
                 guildId,
                 user: { id },
+                deferred: true,
+                ephemeral: true,
                 deferReply: async () => {},
+                deleteReply: async () => {},
+                followUp: async () => {},
                 editReply: async () => {},
                 options: { getNumber: () => 45 }
             }
@@ -154,6 +219,7 @@ describe('Dashboard music integration', () => {
             )
             assert.equal(volume, 50)
             assert.equal((await setVolume(15)).statusCode, 200)
+            interaction.customId = 'volumeDown'
             await volumeDown.execute(interaction as unknown as ButtonInteraction, client)
             await volumeDown.execute(interaction as unknown as ButtonInteraction, client)
             assert.deepEqual(writes, [70, 10, 45, 50, 15, 10])
@@ -164,15 +230,17 @@ describe('Dashboard music integration', () => {
             )
 
             const discord = {
-                guild,
-                guildId,
-                user: { id },
-                options: { getString: () => 'shuffle' },
-                reply: async () => {}
-            } as unknown as ChatInputCommandInteraction
+                ...interaction,
+                customId: 'music:shuffle:test-playback'
+            } as unknown as ButtonInteraction
+            let clickTime = Date.now()
             const checkBoth = async (allowed: boolean) => {
                 const before = shuffles
-                await settingsCommand.execute(discord, client)
+                // Each permission scenario represents a separate click.
+                clickTime += 1000
+                const click = Object.assign(discord, { createdTimestamp: clickTime })
+                await executeControl(click, client)
+                if (allowed) await executeControl(click, client)
                 assert.equal(shuffles, before + Number(allowed))
                 assert.equal((await control('shuffle')).statusCode, allowed ? 200 : 403)
                 assert.equal(shuffles, before + 2 * Number(allowed))

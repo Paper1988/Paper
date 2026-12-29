@@ -1,5 +1,6 @@
 import type {
     TrackLyrics,
+    PlaybackCheckpoint,
     MusicDiagnostics,
     MusicLoopMode,
     MusicPlayerOptions,
@@ -17,6 +18,10 @@ import type {
  */
 export interface MusicAdapter {
     getDiagnostics(guildId?: string): MusicDiagnostics
+    recover?(
+        checkpoint: PlaybackCheckpoint,
+        local: MusicPlayerSnapshot | null
+    ): Promise<'resumed' | 'rebuilt' | 'skipped'>
     reloadNodes(): Promise<number>
     initialize(): Promise<void>
     destroy(): Promise<void>
@@ -41,17 +46,18 @@ export interface MusicAdapter {
     previous(guildId: string, index?: number): Promise<void>
     seek(guildId: string, positionMs: number): Promise<void>
 
-    enqueue(guildId: string, tracks: MusicTrack[]): Promise<void>
+    enqueue(guildId: string, tracks: MusicTrack[], next?: boolean): Promise<void>
     replaceTrack(guildId: string, expected: MusicTrack, replacement: MusicTrack): Promise<boolean>
     moveQueueTrack(
         guildId: string,
         from: number,
-        to: number,
+        to: number | null,
         expected: MusicTrack[]
     ): Promise<MusicTrack[] | null>
     shuffle(guildId: string): Promise<void>
     setVolume(guildId: string, volume: number): Promise<void>
     setLoop(guildId: string, mode: MusicLoopMode): Promise<void>
+    setStayConnected(guildId: string, enabled: boolean): Promise<void>
     setAutoPlay(guildId: string, enabled: boolean): Promise<void>
 
     on<K extends keyof MusicAdapterEvents>(
@@ -65,7 +71,12 @@ export interface MusicAdapter {
 }
 
 export interface MusicAdapterEvents {
-    trackStart: { player: MusicPlayerSnapshot; guildId: string; track: MusicTrack }
+    trackStart: {
+        restored?: boolean
+        player: MusicPlayerSnapshot
+        guildId: string
+        track: MusicTrack
+    }
     trackEnd: { player: MusicPlayerSnapshot; guildId: string; track: MusicTrack; reason?: string }
     trackError: {
         player: MusicPlayerSnapshot

@@ -142,8 +142,23 @@ describe('Lavalink client adapter (offline)', () => {
                 skip: async (...args: unknown[]) => {
                     calls.push(['skip', ...args])
                 },
-                seek: async (value: number) => {
-                    calls.push(['seek', value])
+                node: {
+                    sessionId: 'ready',
+                    rawRequest: async (
+                        _path: string,
+                        modify: (opts: { headers: object; body?: string }) => void
+                    ) => {
+                        const opts = { headers: {}, body: '' }
+                        modify(opts)
+                        const { position } = JSON.parse(opts.body)
+                        calls.push(['seek', position])
+                        return {
+                            response: Response.json({
+                                track: { encoded: 'current' },
+                                state: { position }
+                            })
+                        }
+                    }
                 },
                 stopPlaying: async (...args: unknown[]) => {
                     calls.push(['stop', ...args])
@@ -191,6 +206,36 @@ describe('Lavalink client adapter (offline)', () => {
         await adapter.pause('first')
         await adapter.resume('first')
         await adapter.seek('first', 500)
+        const active = manager.getPlayer('first')!
+        assert.equal(active.lastPosition, 500)
+        for (const [status, code] of [
+            [409, 'SEEK_REJECTED'],
+            [504, 'PLAYER_TIMEOUT'],
+            [200, 'SEEK_UNCONFIRMED']
+        ] as const) {
+            active.node.rawRequest = async () => ({
+                response: Response.json({ track: { encoded: 'current' } }, { status }),
+                options: {} as never
+            })
+            await assert.rejects(adapter.seek('first', 600), { code })
+            assert.equal(active.lastPosition, 500)
+        }
+        let reads = 0
+        active.node.rawRequest = async () => {
+            if (reads++ === 0) throw new DOMException('timed out', 'TimeoutError')
+            return {
+                response: Response.json({
+                    track: { encoded: 'current' },
+                    paused: true,
+                    state: { position: 560 }
+                }),
+                options: {} as never
+            }
+        }
+        await assert.rejects(adapter.seek('first', 700), { name: 'TimeoutError' })
+        assert.equal(active.lastPosition, 560)
+        assert.equal(active.paused, true)
+        assert.equal(reads, 2)
         await adapter.setVolume('first', 75)
         await adapter.setLoop('first', 'track')
         await adapter.setLoop('first', 'queue')

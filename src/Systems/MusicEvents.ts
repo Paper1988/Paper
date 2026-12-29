@@ -1,3 +1,5 @@
+import { installRecovery } from './Music/PlaybackRecovery.js'
+import { lyricsService } from './Music/LyricsService.js'
 import { deleteMessageAfter } from '@/libs/utils/messageUtils.js'
 import type { PaperClient } from '@/Structures/classes/PaperClient.js'
 import { MusicController } from '@/Systems/Music/MusicController.js'
@@ -14,6 +16,21 @@ const DEBUG_WEBHOOK_TOKEN = process.env.DEBUG_WEBHOOK_TOKEN!
 export function registerMusicEvents(client: PaperClient): void {
     const music = client.musicManager
     if (!music) return
+    installRecovery(client)
+
+    // Provider transitions may originate outside a Discord or HTTP command.
+    for (const event of [
+        'trackStart',
+        'trackEnd',
+        'trackError',
+        'queueEnd',
+        'playerDestroy',
+        'playerPause',
+        'playerResume'
+    ] as const) {
+        music.on(event, ({ guildId }) => client.musicSessions.changed(guildId))
+    }
+    music.on('queueAdd', ({ player }) => client.musicSessions.changed(player.guildId))
 
     /** ----- Node Events ----- */
     music.on('nodeConnect', ({ identifier }) => Logger.info(`Node ${identifier} connected!`))
@@ -53,14 +70,35 @@ export function registerMusicEvents(client: PaperClient): void {
         sessions.begin(guildId, playerId)
     })
 
-    music.on('trackStart', ({ player, guildId }) => {
+    music.on('trackStart', ({ player, guildId, restored }) => {
         if (!music.isCurrent(player)) return
         const session = sessions.begin(guildId, player.playerId, player.playbackId)
         const current = () => sessions.peek(guildId) === session && music.isCurrent(player)
+        session.preload = {
+            run: async () => {
+                const live = await music.getPlayer(guildId)
+                if (
+                    !current() ||
+                    session.ended ||
+                    !live?.playing ||
+                    live.paused ||
+                    live.playbackId !== player.playbackId
+                ) {
+                    return
+                }
+                const track = live.currentTrack
+                if (!track || track.isStream) return
+                session.preload = undefined
+                await lyricsService.load(track, () => music.loadLyrics(guildId, track.encoded))
+            }
+        }
+        sessions.scheduleLyrics(session, player.paused)
 
         void sessions.serialize(guildId, async () => {
             if (!current()) return
-            const db = await MusicRepository.fetchGuildSettings(guildId)
+            const db = restored
+                ? { volume: player.volume, repeatMode: player.loop }
+                : await MusicRepository.fetchGuildSettings(guildId)
             if (!current()) return
             await music.setVolume(guildId, db.volume)
             if (!current()) return
@@ -71,13 +109,8 @@ export function registerMusicEvents(client: PaperClient): void {
             if (!current() || !latest?.currentTrack || latest.playbackId !== player.playbackId) {
                 return
             }
-            try {
-                await MusicController.renderStatus(latest, client)
-            } finally {
-                if (current() && session.controllerMessageId) {
-                    MusicController.startProgressUpdater(latest, client)
-                }
-            }
+            await MusicController.ensureController(latest, client)
+            sessions.checkpoint?.(guildId)
         })
     })
 
@@ -93,6 +126,7 @@ export function registerMusicEvents(client: PaperClient): void {
         ) {
             return
         }
+        clearTimeout(session.preload?.timer)
         void sessions.serialize(guildId, async () => {
             if (sessions.peek(guildId) !== session || session.queueEndTimeout) return
             const latest = await music.getPlayer(guildId)
@@ -113,6 +147,7 @@ export function registerMusicEvents(client: PaperClient): void {
             }
 
             try {
+                sessions.retireCheckpoint?.(guildId)
                 await sessions.finishController(session)
             } finally {
                 if (sessions.peek(guildId) === session && music.isCurrent(latest)) {
@@ -184,10 +219,12 @@ export function registerMusicEvents(client: PaperClient): void {
     })
 
     music.on('playerPause', ({ guildId }) => {
-        void MusicController.updatePlayerStatus({ guildId }, client).catch(console.error)
+        const playbackId = sessions.peek(guildId)?.playbackId
+        if (playbackId) MusicController.requestRefresh({ guildId, playbackId }, client)
     })
     music.on('playerResume', ({ guildId }) => {
-        void MusicController.updatePlayerStatus({ guildId }, client).catch(console.error)
+        const playbackId = sessions.peek(guildId)?.playbackId
+        if (playbackId) MusicController.requestRefresh({ guildId, playbackId }, client)
     })
 
     music.on('debug', async ({ message }) => {

@@ -6,6 +6,7 @@ import { Guild } from 'discord.js'
 export interface GuildMusicSettings {
     volume: number
     repeatMode: 'off' | 'track' | 'queue'
+    stayConnected?: boolean
     autoplay: boolean
 }
 
@@ -41,7 +42,8 @@ export class MusicRepository {
         return {
             volume: Math.min(100, Math.max(0, db.volume ?? 50)),
             repeatMode: REPEAT_MODE_MAP[db.repeatMode as number] ?? 'off',
-            autoplay: db.autoplay
+            autoplay: db.autoplay,
+            stayConnected: db.stayConnected ?? false
         }
     }
 }

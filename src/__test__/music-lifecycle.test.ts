@@ -1,9 +1,19 @@
+import MusicDB from '../Structures/Schemas/MusicDB.js'
+import { runMusicAction } from '../Systems/Music/MusicActions.js'
+import panelCommand from '../Commands/System/Music/panel.js'
+import {
+    MessageFlags,
+    type ChatInputCommandInteraction,
+    Client,
+    type MessageEditOptions
+} from 'discord.js'
+import { lyricsService } from '../Systems/Music/LyricsService.js'
 import assert from 'node:assert/strict'
 import { mock } from 'node:test'
-import { Client, type MessageEditOptions } from 'discord.js'
 import type { LavalinkManager, Player, Track } from 'lavalink-client'
 import type { PaperClient } from '../Structures/classes/PaperClient.js'
 import { registerMusicEvents } from '../Systems/MusicEvents.js'
+import { MusicRenderer } from '../Systems/Music/MusicRenderer.js'
 import { MusicController } from '../Systems/Music/MusicController.js'
 import { MusicManager } from '../Systems/Music/MusicManager.js'
 import { MusicRepository } from '../Systems/Music/MusicRepository.js'
@@ -69,6 +79,7 @@ function fixture() {
         }
     } as unknown as Track
     function create(guildId = 'g') {
+        const data = new Map<string, unknown>()
         const player = {
             guildId,
             textChannelId: 'text',
@@ -79,7 +90,8 @@ function fixture() {
             playing: false,
             paused: false,
             queue: { current: null, tracks: [], previous: [] },
-            getData: () => false,
+            getData: (key: string) => data.get(key) ?? false,
+            setData: (key: string, v: unknown) => data.set(key, v),
             setVolume: async () => {
                 effects.push('volume:' + guildId)
             },
@@ -126,8 +138,15 @@ function fixture() {
 
 describe('Music lifecycle ordering', () => {
     let f: ReturnType<typeof fixture>
+    let preloads = 0
+    const load = lyricsService.load
     const settings = MusicRepository.fetchGuildSettings
     beforeEach(() => {
+        preloads = 0
+        lyricsService.load = async () => {
+            preloads++
+            return []
+        }
         mock.timers.enable({ apis: ['setTimeout', 'setInterval'] })
         MusicRepository.fetchGuildSettings = async () => ({
             volume: 50,
@@ -141,19 +160,163 @@ describe('Music lifecycle ordering', () => {
         f.message.edit = async () => f.message
         f.sessions.cleanupAll()
         await f.sessions.drain()
+        lyricsService.load = load
         mock.timers.reset()
     })
 
+    it('coalesces immediate refresh requests and rechecks the active playback', async () => {
+        f.start(f.create())
+        await f.drain()
+        const player = (await f.music.getPlayer('g'))!
+        const edits = mock.method(f.message, 'edit')
+        MusicController.requestRefresh(player, f.client)
+        MusicController.requestRefresh(player, f.client)
+        MusicController.requestRefresh({ ...player, playbackId: Symbol('old') }, f.client)
+        await new Promise<void>((resolve) => setImmediate(resolve))
+        await f.drain()
+        assert.equal(edits.mock.callCount(), 1)
+    })
+
+    it('coalesces changes while blocked and renders the latest state without waiting for progress', async () => {
+        const player = f.create()
+        f.start(player)
+        await f.drain()
+        const edits = mock.method(f.message, 'edit')
+        let release!: () => void
+        const barrier = new Promise<void>((resolve) => {
+            release = resolve
+        })
+        const blocked = f.sessions.runExclusive('g', () => barrier)
+        const tick = () => new Promise<void>((resolve) => setImmediate(resolve))
+        player.paused = true
+        f.sessions.changed('g')
+        await tick()
+        player.volume = 37
+        f.sessions.changed('g')
+        await tick()
+        release()
+        await blocked
+        await f.drain()
+        assert.equal(edits.mock.callCount(), 1)
+        const panel = JSON.stringify(f.edits.at(-1)?.components)
+        assert.match(panel, /已暫停/)
+        assert.match(panel, /37%/)
+    })
+    it('ignores pending notifications from a retired playback', async () => {
+        f.start(f.create())
+        await f.drain()
+        const render = mock.method(MusicController, 'updatePlayerStatus', async () => {})
+        try {
+            f.sessions.changed('g')
+            f.sessions.cleanup('g')
+            await new Promise<void>((resolve) => setImmediate(resolve))
+            assert.equal(render.mock.callCount(), 0)
+        } finally {
+            render.mock.restore()
+        }
+    })
+    it('preloads only the current song after five uninterrupted seconds', async () => {
+        const player = f.create()
+        f.start(player)
+        await f.drain()
+        mock.timers.tick(4999)
+        await f.drain()
+        assert.equal(preloads, 0)
+        f.start(player)
+        await f.drain()
+        mock.timers.tick(4999)
+        await f.drain()
+        assert.equal(preloads, 0)
+        mock.timers.tick(1)
+        await f.drain()
+        assert.equal(preloads, 1)
+    })
+    it('starts a fresh five-second interval after resume', async () => {
+        const player = f.create()
+        Object.assign(player, {
+            pause: async () => {
+                player.paused = true
+            },
+            resume: async () => {
+                player.paused = false
+            }
+        })
+        f.start(player)
+        await f.drain()
+        mock.timers.tick(3000)
+        await f.music.pause('g')
+        mock.timers.tick(7000)
+        await f.music.resume('g')
+        mock.timers.tick(4999)
+        await f.drain()
+        assert.equal(preloads, 0)
+        mock.timers.tick(1)
+        await f.drain()
+        assert.equal(preloads, 1)
+    })
+    it('cancels a pending preload on cleanup', async () => {
+        f.start(f.create())
+        await f.drain()
+        f.sessions.cleanup('g')
+        mock.timers.tick(6000)
+        await f.drain()
+        assert.equal(preloads, 0)
+    })
     function assertCompleted() {
         assert.equal(f.edits.length, 1)
-        assert.deepEqual(f.edits[0]?.components, [])
-        const embed = JSON.parse(JSON.stringify(f.edits[0]?.embeds?.[0]))
-        assert.equal(embed.color, 0xa3a3a3)
-        assert.equal(embed.footer.text, '播放已結束')
-        assert.match(embed.description, /Song/)
+        const panel = JSON.stringify(f.edits[0]?.components)
+        assert.match(panel, /播放已結束/)
+        assert.match(panel, /點播/)
+        assert.match(panel, /Song/)
+        assert.doesNotMatch(panel, /custom_id|Dashboard/)
+        assert.equal(panel.split('播放已結束').length, 2)
+        assert.equal(JSON.parse(panel)[0].accent_color, 0xa3a3a3)
         assert.equal(f.sessions.peek('g')?.progressUpdater, undefined)
         assert.equal(f.sessions.getControllerMessageId('g'), undefined)
     }
+
+    it('shows the completed status only once for live streams', async () => {
+        const player = f.create()
+        f.start(player)
+        await f.drain()
+        const snapshot = await f.music.getPlayer('g')
+        assert.ok(snapshot?.currentTrack)
+        const panel = MusicRenderer.buildPlayerStatus(
+            snapshot,
+            f.client,
+            {
+                ...snapshot.currentTrack,
+                isStream: true,
+                duration: 0
+            },
+            true
+        )
+        assert.equal(JSON.stringify(panel.components).split('播放已結束').length, 2)
+    })
+
+    it('links the active Discord panel to the matching Dashboard guild', async () => {
+        const original = process.env.PAPER_DASHBOARD_URL
+        try {
+            process.env.PAPER_DASHBOARD_URL = 'https://dashboard.example/'
+            const id = '111111111111111111'
+            const player = f.create(id)
+            f.start(player)
+            await f.drain(id)
+            const snapshot = await f.music.getPlayer(id)
+            assert.ok(snapshot?.currentTrack)
+            const rows = MusicRenderer.buildButtons(snapshot).map((row) => row.toJSON())
+            assert.equal(rows.length, 4)
+            assert.ok(rows.every((row) => row.components.length <= 5))
+            const link = rows[3]?.components[0]
+            assert.ok(link && 'url' in link)
+            assert.equal(link.url, 'https://dashboard.example/dashboard/music?guildId=' + id)
+            process.env.PAPER_DASHBOARD_URL = 'invalid'
+            assert.equal(MusicRenderer.buildButtons(snapshot).length, 3)
+        } finally {
+            if (original === undefined) delete process.env.PAPER_DASHBOARD_URL
+            else process.env.PAPER_DASHBOARD_URL = original
+        }
+    })
 
     it('completes a paused player once on direct destroy, even with an evicted message', async () => {
         const player = f.create()
@@ -169,6 +332,38 @@ describe('Music lifecycle ordering', () => {
         assertCompleted()
     })
 
+    it('keeps idle voice connected, cancels a pending leave and restores the timeout on disable', async () => {
+        const player = f.create()
+        f.start(player)
+        await f.drain()
+        const save = mock.method(MusicDB, 'findOneAndUpdate', async () => ({}))
+        const toggle = async (enabled: boolean) =>
+            runMusicAction(f.client, (await f.music.getPlayer('g'))!, 'stayConnected', enabled)
+        try {
+            await toggle(true)
+            assert.equal((await f.music.getPlayer('g'))?.stayConnected, true)
+            assert.equal((await f.music.getPlayer('g'))?.autoPlay, false)
+            const sends = mock.method(f.channel, 'send')
+            f.end(player)
+            f.end(player)
+            await f.drain()
+            assertCompleted()
+            assert.equal(sends.mock.callCount(), 1)
+            assert.equal(f.sessions.peek('g')?.queueEndTimeout, undefined)
+            await toggle(false)
+            assert.ok(f.sessions.peek('g')?.queueEndTimeout)
+            await toggle(true)
+            mock.timers.tick(31000)
+            await f.drain()
+            assert.ok(await f.music.getPlayer('g'))
+            await toggle(false)
+            mock.timers.tick(30000)
+            await f.drain()
+            assert.equal(await f.music.getPlayer('g'), null)
+        } finally {
+            save.mock.restore()
+        }
+    })
     it('uses the displayed song when queueEnd has no track and coalesces duplicate events', async () => {
         const player = f.create()
         f.start(player)
@@ -291,6 +486,46 @@ describe('Music lifecycle ordering', () => {
         assert.equal(fetch.mock.callCount(), 1)
         assert.deepEqual(f.effects.slice(-3), ['send', 'edit', 'edit'])
         assert.equal(f.sessions.getControllerMessageId('g'), 'controller')
+    })
+
+    it('links privately to the existing controller only when visible, with a dashboard fallback', async () => {
+        const previous = process.env.PAPER_DASHBOARD_URL
+        process.env.PAPER_DASHBOARD_URL = 'https://example.com'
+        let visible = true
+        Object.assign(f.channel, {
+            id: 'text',
+            guildId: 'g',
+            permissionsFor: () => ({ has: () => visible })
+        })
+        let reply = ''
+        const interaction = {
+            guildId: 'g',
+            user: { id: 'user' },
+            deferReply: async ({ flags }: { flags: number }) =>
+                assert.equal(flags, MessageFlags.Ephemeral),
+            editReply: async (value: unknown) => {
+                reply = JSON.stringify(value)
+            }
+        } as unknown as ChatInputCommandInteraction
+        try {
+            await panelCommand.execute(interaction, f.client)
+            assert.ok(reply.includes('https://example.com/dashboard/music?guildId=g'))
+            assert.ok(!reply.includes('discord.com/channels'))
+            f.start(f.create())
+            await f.drain()
+            f.sessions.clearProgressUpdater('g')
+            await panelCommand.execute(interaction, f.client)
+            assert.ok(f.sessions.peek('g')?.progressUpdater)
+            assert.ok(reply.includes('https://discord.com/channels/g/text/controller'), reply)
+            assert.equal(f.effects.filter((e) => e === 'send').length, 1)
+            visible = false
+            await panelCommand.execute(interaction, f.client)
+            assert.ok(!reply.includes('discord.com/channels'))
+            assert.ok(reply.includes('沒有權限'))
+        } finally {
+            if (previous === undefined) delete process.env.PAPER_DASHBOARD_URL
+            else process.env.PAPER_DASHBOARD_URL = previous
+        }
     })
 
     for (const phase of ['fetch', 'edit']) {

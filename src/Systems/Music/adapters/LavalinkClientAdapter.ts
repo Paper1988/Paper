@@ -1,3 +1,4 @@
+import { MusicFailure, musicTrace, requestId, stalePlayback, timedOut } from '../MusicOperation.js'
 import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import type { Client } from 'discord.js'
@@ -11,6 +12,7 @@ import {
 import type { MusicAdapter, MusicAdapterEvents } from '../MusicAdapter.js'
 import type {
     TrackLyrics,
+    PlaybackCheckpoint,
     MusicDiagnostics,
     MusicLoopMode,
     MusicPlayerOptions,
@@ -50,6 +52,8 @@ export class LavalinkClientAdapter implements MusicAdapter {
                     port: options.port,
                     authorization: options.password,
                     secure: options.secure,
+                    // NodeLink can wait 15s for a playback event during stream handoff.
+                    requestSignalTimeoutMS: 25_000,
                     retryAmount: 10,
                     retryDelay: 5000
                 }
@@ -197,11 +201,16 @@ export class LavalinkClientAdapter implements MusicAdapter {
             position: player.position,
             currentTrack: this.normalize(player.queue.current),
             previousCount: player.queue.previous.length,
+            history: player.queue.previous
+                .slice(0, 25)
+                .map((t) => this.normalize(t))
+                .filter((t): t is MusicTrack => !!t),
             queue: player.queue.tracks
                 .filter((track) => this.manager.utils.isTrack(track))
                 .map((track) => this.normalize(track))
                 .filter((track): track is MusicTrack => !!track),
             loop: player.repeatMode,
+            stayConnected: player.getData<boolean>('paper:stayConnected') ?? false,
             autoPlay: player.getData<boolean>('paper:autoPlay') ?? false
         }
     }
@@ -283,6 +292,116 @@ export class LavalinkClientAdapter implements MusicAdapter {
         return player ? this.snapshot(player) : null
     }
 
+    private readonly restoring = new WeakMap<Track, PlaybackCheckpoint>()
+    async recover(saved: PlaybackCheckpoint, local: MusicPlayerSnapshot | null) {
+        const { guildId, currentTrack } = saved
+        const node = this.manager.nodeManager.nodes.get('Main Node')
+        if (!node?.connected || !node.sessionId) throw new Error('Node not ready')
+        const session = node.sessionId
+        // The list endpoint silently omits failed worker reads. Only an explicit
+        // player-not-found response permits reconstruction, never a missing session.
+        const { response } = await node.rawRequest(
+            '/sessions/' + session + '/players/' + guildId,
+            (options) => {
+                options.signal = AbortSignal.timeout(3000)
+            }
+        )
+        const remote = await response.json()
+        const missing =
+            response.status === 404 && /^player not (found|assigned)\b/i.test(remote?.message ?? '')
+        if ((!response.ok && !missing) || node.sessionId !== session || !node.connected) {
+            throw new Error('Cannot verify remote player')
+        }
+        let player = this.manager.getPlayer(guildId)
+        if (local ? !this.isCurrent(local) : !!player) return 'skipped' as const
+        if (!missing) {
+            if (
+                remote?.guildId !== guildId ||
+                !remote.track ||
+                !Number.isFinite(remote.state?.position) ||
+                remote.state.position < 0 ||
+                typeof remote.paused !== 'boolean'
+            ) {
+                return 'skipped' as const
+            }
+            if (!player || remote.track.encoded !== currentTrack.encoded) return 'skipped' as const
+            player.lastPosition = remote.state.position
+            player.lastPositionChange = remote.paused ? null : Date.now()
+            player.paused = remote.paused
+            player.playing = true
+            return 'resumed' as const
+        }
+        const track = this.buildTrack(currentTrack)
+        const queue = saved.queue.map((item) => this.buildTrack(item))
+        if (!player) {
+            await this.createPlayer(saved)
+            player = this.requirePlayer(guildId)
+        }
+        try {
+            if (!local) {
+                if (queue.length) await player.queue.add(queue)
+                await player.connect()
+            }
+            if (
+                this.manager.getPlayer(guildId) !== player ||
+                (local && !this.isCurrent(local)) ||
+                (!local && player.queue.current)
+            ) {
+                return 'skipped' as const
+            }
+            // Player.play({ clientTrack }) forces noReplace=false in lavalink-client 2.11.
+            // Preserve the original queue head until the guarded provider update starts.
+            const previous = player.queue.current
+            this.restoring.set(track, saved)
+            player.queue.current = track
+            try {
+                const ack = await node.updatePlayer({
+                    guildId,
+                    noReplace: true,
+                    playerOptions: {
+                        track: {
+                            encoded: track.encoded,
+                            userData: currentTrack.requesterId
+                                ? { requester: { id: currentTrack.requesterId } }
+                                : {}
+                        },
+                        volume: player.lavalinkVolume,
+                        position: currentTrack.isStream ? 0 : saved.position,
+                        paused: saved.paused,
+                        voice: local && player.voice?.token ? player.voice : undefined
+                    }
+                })
+                if (ack?.track?.encoded && ack.track.encoded !== track.encoded) {
+                    if (player.queue.current === track) player.queue.current = previous
+                    return 'skipped' as const
+                }
+                if (!ack?.track?.encoded) throw new Error('Recovery not acknowledged')
+                if (player.queue.current === track) {
+                    player.playing = true
+                    player.paused = saved.paused
+                    player.lastPosition = saved.position
+                    player.lastPositionChange = saved.paused ? null : Date.now()
+                    await player.queue.utils.save()
+                }
+            } catch (error) {
+                if (player.queue.current === track && this.restoring.has(track)) {
+                    player.queue.current = previous
+                }
+                throw error
+            }
+            return 'rebuilt' as const
+        } catch (error) {
+            if (
+                !local &&
+                this.manager.getPlayer(guildId) === player &&
+                (!player.queue.current || player.queue.current === track)
+            ) {
+                await player.destroy('Playback recovery failed')
+            }
+            throw error
+        }
+    }
+
     async createPlayer(options: MusicPlayerOptions): Promise<void> {
         const player = this.manager.createPlayer({
             guildId: options.guildId,
@@ -292,6 +411,7 @@ export class LavalinkClientAdapter implements MusicAdapter {
             volume: options.volume ?? 50
         })
         if (options.loop) await player.setRepeatMode(options.loop)
+        player.setData('paper:stayConnected', options.stayConnected ?? false)
         player.setData('paper:autoPlay', options.autoPlay ?? false)
     }
 
@@ -311,11 +431,70 @@ export class LavalinkClientAdapter implements MusicAdapter {
     async play(guildId: string): Promise<void> {
         await this.requirePlayer(guildId).play()
     }
+    // A lost PATCH response does not tell us whether the worker executed it.
+    // Read back once without replaying the command or touching a replacement.
+    private async reconcile(player: Player, playback: symbol) {
+        const { node, guildId } = player
+        const track = player.queue.current
+        if (!node?.sessionId || !track || this.identity(player).playbackId !== playback) return
+        try {
+            const { response } = await node.rawRequest(
+                '/sessions/' + node.sessionId + '/players/' + guildId,
+                (options) => {
+                    options.signal = AbortSignal.timeout(1500)
+                }
+            )
+            if (!response.ok) {
+                await response.body?.cancel()
+                return
+            }
+            const state = await response.json()
+            if (
+                this.manager.getPlayer(guildId) !== player ||
+                this.identity(player).playbackId !== playback ||
+                player.queue.current !== track ||
+                state?.track?.encoded !== track.encoded ||
+                typeof state.paused !== 'boolean' ||
+                !Number.isFinite(state.state?.position) ||
+                state.state.position < 0
+            ) {
+                return
+            }
+            player.paused = state.paused
+            player.lastPosition = state.state.position
+            player.lastPositionChange = state.paused ? null : Date.now()
+        } catch {
+            // Preserve the original failure. Subsequent gateway updates still apply.
+        }
+    }
+
+    private async changePause(guildId: string, pause: boolean) {
+        const player = this.requirePlayer(guildId)
+        const playback = this.identity(player).playbackId
+        const before = {
+            paused: player.paused,
+            lastPosition: player.lastPosition,
+            lastPositionChange: player.lastPositionChange
+        }
+        try {
+            if (pause) await player.pause()
+            else await player.resume()
+        } catch (error) {
+            if (
+                this.manager.getPlayer(guildId) === player &&
+                this.identity(player).playbackId === playback
+            ) {
+                Object.assign(player, before)
+                await this.reconcile(player, playback)
+            }
+            throw error
+        }
+    }
     async pause(guildId: string): Promise<void> {
-        await this.requirePlayer(guildId).pause()
+        await this.changePause(guildId, true)
     }
     async resume(guildId: string): Promise<void> {
-        await this.requirePlayer(guildId).resume()
+        await this.changePause(guildId, false)
     }
     async stop(guildId: string): Promise<void> {
         await this.requirePlayer(guildId).stopPlaying(true, false)
@@ -352,16 +531,69 @@ export class LavalinkClientAdapter implements MusicAdapter {
         }
     }
     async seek(guildId: string, positionMs: number): Promise<void> {
-        await this.requirePlayer(guildId).seek(positionMs)
+        const player = this.requirePlayer(guildId)
+        const track = player.queue.current
+        const node = player.node
+        if (!track || !node.sessionId) throw stalePlayback()
+        if (
+            track.info.isStream ||
+            track.info.isSeekable === false ||
+            !Number.isSafeInteger(positionMs) ||
+            positionMs < 0 ||
+            positionMs > track.info.duration
+        ) {
+            throw new MusicFailure('SEEK_UNSUPPORTED', 400, '這首歌曲不支援指定的播放位置。')
+        }
+        // Player.seek mutates lastPosition before PATCH and accepts HTTP errors.
+        const playback = this.identity(player).playbackId
+        try {
+            const { response } = await node.rawRequest(
+                '/sessions/' + node.sessionId + '/players/' + guildId,
+                (options) => {
+                    options.method = 'PATCH'
+                    options.headers = { ...options.headers, 'Content-Type': 'application/json' }
+                    options.body = JSON.stringify({ position: positionMs })
+                }
+            )
+            if (!response.ok) {
+                await response.body?.cancel()
+                if (response.status === 504) throw timedOut()
+                throw new MusicFailure(
+                    'SEEK_REJECTED',
+                    response.status === 409 ? 409 : 502,
+                    '播放服務無法跳轉，請重新確認進度。'
+                )
+            }
+            const result = await response.json()
+            if (
+                this.manager.getPlayer(guildId) !== player ||
+                player.queue.current !== track ||
+                this.identity(player).playbackId !== playback ||
+                result?.track?.encoded !== track.encoded
+            ) {
+                throw stalePlayback()
+            }
+            const confirmed = result?.state?.position
+            if (!Number.isFinite(confirmed) || confirmed < 0) {
+                throw new MusicFailure('SEEK_UNCONFIRMED', 502, '無法確認播放位置。')
+            }
+            player.lastPosition = confirmed
+            player.lastPositionChange = player.paused ? null : Date.now()
+        } catch (error) {
+            if (!(error instanceof MusicFailure) || error.status >= 500) {
+                await this.reconcile(player, playback)
+            }
+            throw error
+        }
     }
     async clearQueue(guildId: string): Promise<void> {
         const queue = this.requirePlayer(guildId).queue
         if (queue.tracks.length) await queue.splice(0, queue.tracks.length)
     }
-    async enqueue(guildId: string, tracks: MusicTrack[]): Promise<void> {
+    async enqueue(guildId: string, tracks: MusicTrack[], next = false): Promise<void> {
         const player = this.requirePlayer(guildId)
         const originals = tracks.map((track) => this.originals.get(track) ?? this.buildTrack(track))
-        await player.queue.add(originals)
+        await player.queue.add(originals, next ? 0 : undefined)
         this.emit('queueAdd', { player: this.snapshot(player), tracks })
     }
 
@@ -405,7 +637,16 @@ export class LavalinkClientAdapter implements MusicAdapter {
 
         const track = this.buildTrack({ ...replacement, requesterId: expected.requesterId })
         try {
-            await player.play({ clientTrack: track, position: 0, paused: player.paused })
+            await player.play({
+                clientTrack: track,
+                position: replacement.isStream
+                    ? 0
+                    : Math.min(
+                          Math.max(0, player.position),
+                          Math.max(0, replacement.duration - 1000)
+                      ),
+                paused: player.paused
+            })
         } catch (error) {
             // lavalink-client sets queue.current before sending the REST update.
             if (player.queue.current === track) {
@@ -420,22 +661,22 @@ export class LavalinkClientAdapter implements MusicAdapter {
     async moveQueueTrack(
         guildId: string,
         from: number,
-        to: number,
+        to: number | null,
         expected: MusicTrack[]
     ): Promise<MusicTrack[] | null> {
         const player = this.manager.getPlayer(guildId)
         if (!player?.queue.current) return null
 
-        const visible = player.queue.tracks.slice(0, 10)
+        const visible = player.queue.tracks.slice(0, Math.max(10, expected.length))
         if (
             visible.length !== expected.length ||
             !visible.every((track, index) => track.encoded === expected[index]?.encoded) ||
             !Number.isInteger(from) ||
-            !Number.isInteger(to) ||
+            (to !== null && !Number.isInteger(to)) ||
             from < 0 ||
-            to < 0 ||
+            (to !== null && to < 0) ||
             from >= visible.length ||
-            to >= visible.length ||
+            (to !== null && to >= visible.length) ||
             from === to
         ) {
             return null
@@ -443,6 +684,10 @@ export class LavalinkClientAdapter implements MusicAdapter {
 
         const [moved] = visible.splice(from, 1)
         if (!moved) return null
+        if (to === null) {
+            await player.queue.splice(from, 1)
+            return this.snapshot(player).queue
+        }
         visible.splice(to, 0, moved)
         await player.queue.splice(0, visible.length, visible)
         return this.snapshot(player).queue
@@ -456,6 +701,9 @@ export class LavalinkClientAdapter implements MusicAdapter {
     }
     async setLoop(guildId: string, mode: MusicLoopMode): Promise<void> {
         await this.requirePlayer(guildId).setRepeatMode(mode)
+    }
+    async setStayConnected(guildId: string, enabled: boolean): Promise<void> {
+        this.requirePlayer(guildId).setData('paper:stayConnected', enabled)
     }
     async setAutoPlay(guildId: string, enabled: boolean): Promise<void> {
         this.requirePlayer(guildId).setData('paper:autoPlay', enabled)
@@ -585,6 +833,13 @@ export class LavalinkClientAdapter implements MusicAdapter {
                 return
             }
             if (payload?.track?.encoded && payload.track.encoded !== track.encoded) return
+            const restored = this.restoring.get(track)
+            if (restored) {
+                this.restoring.delete(track)
+                player.paused = restored.paused
+                player.lastPosition = restored.position
+                player.lastPositionChange = restored.paused ? null : Date.now()
+            }
             // Loops can reuse the exact same provider track object.
             const identity = this.identity(player)
             identity.playbackId = Symbol(randomUUID())
@@ -597,6 +852,7 @@ export class LavalinkClientAdapter implements MusicAdapter {
             const normalized = this.normalize(track)
             if (normalized) {
                 this.emit('trackStart', {
+                    restored: !!restored,
                     guildId: player.guildId,
                     player: this.snapshot(player),
                     track: normalized
@@ -661,7 +917,47 @@ export class LavalinkClientAdapter implements MusicAdapter {
         )
         manager.on('debug', (_, data) => this.emit('debug', { message: data.message }))
         const nodes = manager.nodeManager
-        nodes.on('connect', (node) => this.emit('nodeConnect', { identifier: node.id }))
+        const instrumented = new WeakSet<object>()
+        nodes.on('connect', (node) => {
+            if (!instrumented.has(node)) {
+                instrumented.add(node)
+                const raw = node.rawRequest.bind(node)
+                node.rawRequest = async (endpoint, modify) => {
+                    const trace = musicTrace.getStore()
+                    const start = Date.now()
+                    try {
+                        const result = await raw(endpoint, (options) => {
+                            modify?.(options)
+                            options.headers = {
+                                ...options.headers,
+                                'x-request-id': trace?.id ?? requestId(undefined)
+                            }
+                            if (trace && !trace.finished && options.method === 'PATCH') {
+                                const remaining = 29000 - (Date.now() - trace.started)
+                                if (remaining <= 0) throw timedOut()
+                                options.signal = AbortSignal.timeout(Math.min(25000, remaining))
+                            }
+                        })
+                        if (result.options.method === 'PATCH' && !result.response.ok) {
+                            await result.response.body?.cancel()
+                            if (result.response.status === 504) throw timedOut()
+                            if (result.response.status === 409) {
+                                throw new MusicFailure(
+                                    'SEEK_REJECTED',
+                                    409,
+                                    '播放服務無法跳轉，請重新確認進度。'
+                                )
+                            }
+                            throw new MusicFailure('PLAYER_REJECTED', 502, '播放服務無法完成操作。')
+                        }
+                        return result
+                    } finally {
+                        if (trace) trace.nodeMs += Date.now() - start
+                    }
+                }
+            }
+            this.emit('nodeConnect', { identifier: node.id })
+        })
         nodes.on('raw', (node, payload) => {
             if (
                 payload &&
@@ -669,7 +965,21 @@ export class LavalinkClientAdapter implements MusicAdapter {
                 'op' in payload &&
                 payload.op === 'ready'
             ) {
-                this.emit('nodeReady', { identifier: node.id, stats: node.stats })
+                // The client's reconnect() reads options.sessionId. The raw event
+                // precedes its own ready handler, so defer REST work by one turn.
+                if ('sessionId' in payload && typeof payload.sessionId === 'string') {
+                    const sessionId = payload.sessionId
+                    node.options.sessionId = sessionId
+                    setImmediate(() => {
+                        if (!node.connected || node.sessionId !== sessionId) return
+                        void node
+                            .updateSession(true, 15)
+                            .catch((error) =>
+                                this.emit('nodeError', { identifier: node.id, error })
+                            )
+                        this.emit('nodeReady', { identifier: node.id, stats: node.stats })
+                    })
+                }
             }
         })
         nodes.on('disconnect', (node, reason) =>

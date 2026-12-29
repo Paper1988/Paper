@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import {
     Collection,
+    MessageFlags,
     PermissionFlagsBits,
     type ButtonInteraction,
     type ChatInputCommandInteraction,
@@ -205,6 +206,7 @@ describe('Music permissions', () => {
         player.currentTrack!.requesterId = 'other'
         const calls: string[] = []
         const client = {
+            musicSessions: new MusicSessionManager(),
             musicManager: {
                 getPlayer: async () => player,
                 getOrCreatePlayer: async () => player,
@@ -226,10 +228,16 @@ describe('Music permissions', () => {
             member: guild.members.cache.get('user'),
             user: { id: 'user' },
             channel: { id: 'text' },
-            replied: true,
-            reply: async () => {},
+            deferred: true,
+            ephemeral: true,
+            deferReply: async ({ flags }: { flags: number }) =>
+                assert.equal(flags, MessageFlags.Ephemeral),
             deleteReply: async () => {},
-            editReply: async ({ content }: { content: string }) => calls.push(content),
+            editReply: async (data: object) => {
+                const payload = JSON.parse(JSON.stringify(data))
+                assert.equal(payload.flags, MessageFlags.IsComponentsV2)
+                calls.push(payload.components[0].components[0].content)
+            },
             options: { getString: () => 'song', getBoolean: () => skip }
         } as unknown as ChatInputCommandInteraction
         const find = MusicDB.findOne
@@ -239,12 +247,14 @@ describe('Music permissions', () => {
                 DJPermissionMode: 'everyone'
             })) as unknown as typeof find
             await play.execute(interaction, client)
-            assert.equal(calls[0], 'enqueue')
-            assert.match(calls[1]!, /DJ/)
+            assert.match(calls[0]!, /正在搜尋歌曲/)
+            assert.equal(calls[1], 'enqueue')
+            assert.match(calls[2]!, /DJ/)
             calls.length = 0
             skip = false
             await play.execute(interaction, client)
-            assert.deepEqual(calls, ['enqueue'])
+            assert.match(calls[0]!, /正在搜尋歌曲/)
+            assert.deepEqual(calls.slice(1), ['enqueue'])
         } finally {
             MusicDB.findOne = find
         }
@@ -256,6 +266,8 @@ describe('Music permissions', () => {
         Object.assign(player, { guildId: guild.id, queue: [], playbackId: Symbol('first') })
         const track = {
             identifier: 'other',
+            encoded: 'other',
+            duration: 1000,
             title: 'Song',
             uri: 'https://example.org/song',
             requesterId: 'user'
@@ -270,11 +282,17 @@ describe('Music permissions', () => {
                 enqueue: async (_: string, tracks: unknown[]) => writes.push(tracks)
             }
         } as unknown as PaperClient
+        client.musicSessions.begin(guild.id, Symbol(), player.playbackId)
+        client.musicSessions.setControllerMessageId(guild.id, 'panel')
         const previews: string[] = []
         const messages: string[] = []
         const interaction = {
             guild,
             guildId: guild.id,
+            message: { id: 'panel' },
+            customId: 'related',
+            isStringSelectMenu: () => false,
+            isModalSubmit: () => false,
             user: { id: 'user' },
             deferred: true,
             deferReply: async () => {},
@@ -282,29 +300,37 @@ describe('Music permissions', () => {
             editReply: async ({ content, components }) => {
                 if (content) messages.push(content)
                 if (components?.length) {
-                    previews.push(components[0].toJSON().components[0].custom_id.split(':')[1])
+                    const card = components[0].toJSON()
+                    for (const item of card.components) {
+                        if (item.content) messages.push(item.content)
+                        for (const control of item.components ?? []) {
+                            if (control.custom_id?.startsWith('music:all:')) {
+                                previews.push(control.custom_id)
+                            }
+                        }
+                    }
                 }
             }
         } as unknown as ButtonInteraction
+        const add = (customId: string) =>
+            related.execute({ ...interaction, customId } as ButtonInteraction, client)
         try {
             await related.execute(interaction, client)
             voice.channel = null
             await related.execute(interaction, client)
             assert.equal(previews.length, 2)
             assert.equal(writes.length, 0)
-            await related.execute(interaction, client, [previews[0]!])
+            await add(previews[0]!)
             assert.match(messages.at(-1)!, /語音頻道/)
             voice.channel = channel
-            await Promise.all(
-                [1, 2].map(() => related.execute(interaction, client, [previews[0]!]))
-            )
+            await Promise.all([1, 2].map(() => add(previews[0]!)))
             assert.deepEqual(writes, [[track]])
             Object.assign(player, { playbackId: Symbol('second') })
-            await related.execute(interaction, client, [previews[1]!])
+            await add(previews[1]!)
             assert.match(messages.at(-1)!, /已變更/)
             assert.equal(writes.length, 1)
         } finally {
-            for (const token of previews) await cacheDel(`music:related:guild:user:${token}`)
+            client.musicSessions.cleanupAll()
         }
     })
 
@@ -326,8 +352,16 @@ describe('Music permissions', () => {
             guild,
             user: { id: 'user' },
             values: ['0'],
+            message: { flags: { has: () => true } },
+            editReply: async (payload: { flags: number }) =>
+                assert.equal(payload.flags, MessageFlags.IsComponentsV2),
+            deferred: true,
             deferUpdate: async () => {},
-            editReply: async ({ content }: { content: string }) => calls.push(content)
+            followUp: async (data: object) => {
+                const payload = JSON.parse(JSON.stringify(data))
+                assert.ok(payload.flags.includes(MessageFlags.Ephemeral))
+                calls.push(payload.components[0].components[0].content)
+            }
         } as unknown as StringSelectMenuInteraction
         const find = MusicDB.findOne
         const key = 'music:source:user:permission-test'
@@ -350,7 +384,7 @@ describe('Music permissions', () => {
                 )
                 await changeSource.execute(interaction, client, ['permission-test'])
             }
-            assert.match(calls[0]!, /改變/)
+            assert.match(calls[0]!, /播放狀態已變更/)
             assert.equal(calls[1], 'replace')
         } finally {
             MusicDB.findOne = find
@@ -371,6 +405,8 @@ describe('Music permissions', () => {
                 has: (bit: bigint) => admin || bit === PermissionFlagsBits.ManageRoles
             },
             options: { getString: () => mode },
+            editReply: async (payload: { flags: number }) =>
+                assert.equal(payload.flags, MessageFlags.IsComponentsV2),
             reply: async () => {
                 replies++
             }
@@ -379,14 +415,14 @@ describe('Music permissions', () => {
             MusicDB.findOneAndUpdate = (async (_: unknown, change: unknown) =>
                 writes.push(change)) as unknown as typeof update
             for (const command of [djPermission, djMode, djBind, djCreate, djUnbind]) {
-                await command.execute(interaction)
+                await command.execute({ ...interaction } as ChatInputCommandInteraction)
             }
             assert.equal(replies, 5)
             assert.equal(writes.length, 0)
             admin = true
-            await djPermission.execute(interaction)
+            await djPermission.execute({ ...interaction } as ChatInputCommandInteraction)
             mode = 'invalid'
-            await djPermission.execute(interaction)
+            await djPermission.execute({ ...interaction } as ChatInputCommandInteraction)
             assert.deepEqual(writes, [{ $set: { DJPermissionMode: 'everyone' } }])
         } finally {
             MusicDB.findOneAndUpdate = update

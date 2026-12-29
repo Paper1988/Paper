@@ -1,3 +1,5 @@
+import { Logger } from '@/libs/utils/logger.js'
+import { issue, sendMusicError } from '@/Systems/Music/MusicFeedback.js'
 import { deleteMessageAfter } from '@/libs/utils/messageUtils.js'
 import type { PaperClient } from '@/Structures/classes/PaperClient.js'
 import { MusicRenderer } from '@/Systems/Music/MusicRenderer.js'
@@ -8,7 +10,6 @@ import {
     ChatInputCommandInteraction,
     EmbedBuilder,
     TextChannel,
-    MessageFlags,
     RESTJSONErrorCodes,
     type VoiceBasedChannel
 } from 'discord.js'
@@ -17,6 +18,54 @@ import type { MusicPlayerSnapshot, MusicTrack } from './types.js'
 // ==================== MusicController ====================
 
 export class MusicController {
+    // Queue at most one pending refresh per active session. Read the latest
+    // snapshot when the guild queue reaches it, never render a captured state.
+    static requestRefresh(
+        player: Pick<MusicPlayerSnapshot, 'guildId' | 'playbackId'>,
+        client: PaperClient
+    ) {
+        const session = client.musicSessions.peek(player.guildId)
+        if (
+            !session ||
+            session.ended ||
+            session.refreshQueued ||
+            session.playbackId !== player.playbackId
+        ) {
+            return
+        }
+        session.refreshQueued = true
+        setImmediate(() => {
+            if (client.musicSessions.peek(player.guildId) !== session || session.ended) return
+            // Merge events while waiting for the guild lock. Once the snapshot
+            // starts, a new event must schedule a trailing refresh.
+            void MusicController.updatePlayerStatus(player, client, false, () => {
+                session.refreshQueued = false
+            }).catch((error) => Logger.error('Music panel refresh failed', error))
+        })
+    }
+
+    // Called only under the guild lock, including manual repairs.
+    static async ensureController(player: MusicPlayerSnapshot, client: PaperClient) {
+        const session = client.musicSessions.peek(player.guildId)
+        if (!session || session.ended) return
+        try {
+            await MusicController.renderStatus(player, client)
+        } finally {
+            if (
+                client.musicSessions.peek(player.guildId) === session &&
+                !session.ended &&
+                session.controllerMessageId &&
+                !session.progressUpdater &&
+                client.musicManager?.isCurrent(player)
+            ) {
+                const { guildId, playbackId } = player
+                session.refreshPanel = () =>
+                    MusicController.requestRefresh({ guildId, playbackId }, client)
+                MusicController.startProgressUpdater(player, client)
+            }
+        }
+    }
+
     // ==================== Player Lifecycle ====================
 
     /**
@@ -101,7 +150,8 @@ export class MusicController {
     static async updatePlayerStatus(
         player: Pick<MusicPlayerSnapshot, 'guildId'>,
         client: PaperClient,
-        completed?: boolean
+        completed?: boolean,
+        onRead?: () => void
     ): Promise<void> {
         const { guildId } = player
         const sessions = client.musicSessions
@@ -110,6 +160,8 @@ export class MusicController {
         if (!session || !music) return
         await sessions.serialize(guildId, async () => {
             if (sessions.peek(guildId) !== session) return
+            onRead?.()
+            if (session.ended && !completed) return
             const snapshot = await music.getPlayer(guildId)
             if (
                 sessions.peek(guildId) !== session ||
@@ -119,7 +171,8 @@ export class MusicController {
             ) {
                 return
             }
-            await MusicController.renderStatus(snapshot, client, completed)
+            if (completed) await MusicController.renderStatus(snapshot, client, true)
+            else await MusicController.ensureController(snapshot, client)
         })
     }
 
@@ -134,7 +187,7 @@ export class MusicController {
         try {
             const message = channel.messages.cache.get(id) ?? (await channel.messages.fetch(id))
             if (!current()) return 'stale'
-            await message.edit(status)
+            await message.edit({ ...status, embeds: [], content: null })
             return 'edited'
         } catch (error) {
             if (
@@ -194,6 +247,7 @@ export class MusicController {
             try {
                 const result = await MusicController.editExisting(channel, id, current, status)
                 if (!current()) return
+                session.panelFailures = 0
                 session.nextControllerRefresh = undefined
                 if (completed) {
                     MusicController.clearPlayer(player, client)
@@ -206,7 +260,11 @@ export class MusicController {
                 session.completeController = undefined
             } catch (error) {
                 // Suppress background ticks during an outage. Explicit interactions can recover now.
-                if (current()) session.nextControllerRefresh = Date.now() + 60_000
+                if (current()) {
+                    session.panelFailures = Math.min(4, (session.panelFailures ?? 0) + 1)
+                    session.nextControllerRefresh =
+                        Date.now() + 60_000 * 2 ** (session.panelFailures - 1)
+                }
                 throw error
             }
         }
@@ -229,21 +287,13 @@ export class MusicController {
             }
             return
         }
+        session.panelFailures = 0
+        session.nextControllerRefresh = undefined
         session.controllerMessageId = sent.id
         remember(sent.id)
     }
 
     // ==================== Validation ====================
-
-    private static respondToVoiceCheck(
-        interaction: ChatInputCommandInteraction | ButtonInteraction,
-        message: { content: string; embeds?: EmbedBuilder[] }
-    ) {
-        if (interaction.deferred || interaction.replied) return interaction.editReply(message)
-        return interaction
-            .reply({ ...message, flags: MessageFlags.Ephemeral })
-            .then(() => interaction.fetchReply())
-    }
 
     /**
      * 檢查語音頻道的相關條件，若未通過則自動回覆錯誤訊息
@@ -254,50 +304,58 @@ export class MusicController {
         voiceChannel: VoiceBasedChannel | null | undefined
     ): Promise<boolean> {
         if (!voiceChannel) {
-            await MusicController.respondToVoiceCheck(interaction, {
-                content: `${emojis.warning} | 你必須待在語音頻道裡面才能使用音樂指令!`
-            }).then(deleteMessageAfter)
+            await sendMusicError(interaction, issue('請先加入語音頻道。', 'permission'))
             return false
         }
 
         const currentPlayer = await client.musicManager?.getPlayer(interaction.guildId!)
         if (currentPlayer?.voiceChannelId && voiceChannel.id !== currentPlayer.voiceChannelId) {
-            await MusicController.respondToVoiceCheck(interaction, {
-                content: `${emojis.warning} | 我已經在語音頻道 - <#${currentPlayer.voiceChannelId}> 裡播放音樂了`
-            }).then(deleteMessageAfter)
+            await sendMusicError(
+                interaction,
+                issue(
+                    `請先加入 Paper 所在的語音頻道 <#${currentPlayer.voiceChannelId}>。`,
+                    'permission'
+                )
+            )
             return false
         }
 
         if (!voiceChannel.joinable) {
-            await MusicController.respondToVoiceCheck(interaction, {
-                content: '',
-                embeds: [
-                    new EmbedBuilder()
-                        .setTitle('拒絕請求')
-                        .setDescription(`${emojis.warning} | 我沒有權限進入 <#${voiceChannel.id}>!`)
-                        .setColor('Red')
-                ]
-            }).then(deleteMessageAfter)
+            await sendMusicError(
+                interaction,
+                issue(
+                    `Paper 沒有權限加入 <#${voiceChannel.id}>，請聯絡伺服器管理員。`,
+                    'permission'
+                )
+            )
             return false
         }
 
         return true
     }
 
-    static scheduleAutoLeave(player: MusicPlayerSnapshot, client: PaperClient): void {
+    static scheduleAutoLeave(
+        player: MusicPlayerSnapshot,
+        client: PaperClient,
+        announce = true
+    ): void {
         const { guildId, textChannelId } = player
         const sessions = client.musicSessions
         const session = sessions.peek(guildId)
         const music = client.musicManager
         if (!session || !music || player.currentTrack || !music.isCurrent(player)) return
 
-        MusicUtils.sendQueueMessage(
-            player,
-            client,
-            `${emojis.musicstop} | 佇列已播放完畢`,
-            'Red'
-        )?.catch(console.error)
+        if (announce && !session.queueEndAnnounced) {
+            session.queueEndAnnounced = true
+            MusicUtils.sendQueueMessage(
+                player,
+                client,
+                `${emojis.musicstop} | 佇列已播放完畢${player.stayConnected ? ' · 24/7 常駐中' : ''}`,
+                'Red'
+            )?.catch((error) => Logger.error('清除推薦歌曲快取失敗', error))
+        }
 
+        if (player.stayConnected) return
         const timeout = setTimeout(() => {
             void sessions.serialize(guildId, async () => {
                 if (session.queueEndTimeout !== timeout) return
@@ -308,6 +366,7 @@ export class MusicController {
                 sessions.clearQueueEndTimeout(guildId)
                 if (
                     !latest ||
+                    latest.stayConnected ||
                     latest.currentTrack ||
                     latest.playing ||
                     latest.paused ||
