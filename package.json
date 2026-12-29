@@ -1,6 +1,6 @@
 {
     "name": "paper",
-    "version": "3.0.0-rc.1",
+    "version": "3.0.0-rc.2",
     "description": "Discord bot, Paper📄, is a multipurpose bot with music, moderation, fun, and utility features.",
     "scripts": {
         "format": "prettier --write .",
@@ -10,6 +10,7 @@
         "start": "node dist/index.js",
         "dev": "tsx watch src/index.ts",
         "lint": "eslint src",
+        "check:messages": "node scripts/check-message-style.mjs",
         "lint:fix": "eslint src --fix",
         "test": "pnpm build && mocha dist/__test__/**/*.test.js --timeout 10000",
         "test:redis": "pnpm build && mocha dist/__test__/redis.test.js --timeout 10000"
