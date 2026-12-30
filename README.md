@@ -1,252 +1,74 @@
 # Paper
 
-**A TypeScript-based Discord application exploring modular architecture, event-driven systems, and service integration.**
+在 Discord 點歌、管理抽獎、發送公告。成員可以直接用頻道裡的播放面板操作，管理員則可以在 [Paper Dashboard](https://github.com/Paper1988/paper-dashboard) 編輯公告、調整指令權限與追蹤活動。
 
-[![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=flat&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
-[![Node.js](https://img.shields.io/badge/Node.js-339933?style=flat&logo=nodedotjs&logoColor=white)](https://nodejs.org/)
-[![Discord.js](https://img.shields.io/badge/Discord.js-5865F2?style=flat&logo=discord&logoColor=white)](https://discord.js.org/)
-[![License](https://img.shields.io/badge/License-MIT-green?style=flat)](LICENSE)
+**Paper 3.0.0-rc.2** · [更新紀錄](CHANGELOG.md) · [訊息設計規格](docs/message-system-v3.md) · [安全性回報](SECURITY.md)
 
-Paper is a personal software project built with TypeScript and Discord.js. It brings together music playback, community utilities, persistent data, background jobs, and an HTTP API within a modular application.
+![Dashboard 完整播放器示範，顯示目前曲目、播放進度、音量與歌詞入口](docs/images/player.png)
 
-Rather than treating a Discord bot as a collection of commands, this project explores how multiple subsystems can coexist in a single application, with an emphasis on code organization, asynchronous execution, and integration between external services.
+## 在 Discord 使用 Paper
 
-## Project Status
+| 情境 | 可以怎麼做 |
+| --- | --- |
+| 一起聽歌 | 加入語音頻道後用 `/music` 開始播放。用面板調整音量、循環、自動播放與 24/7 模式，也可以從面板前往 Dashboard。播放結束時，原面板會更新狀態。 |
+| 舉辦抽獎 | 在 Discord 開放參加，從 Dashboard 查看進度、結束活動或重新抽選。兩端共用同一份活動資料。 |
+| 管理社群 | 用管理指令處理日常事務。需要排版的公告可先在網頁預覽 Embed，再選擇發送頻道。 |
 
-Paper has been in continuous development since early 2024, accumulating over 750 commits across its lifetime. It began as a JavaScript project and was later migrated in full to TypeScript, reflecting a deliberate shift toward stronger type guarantees and a more maintainable codebase.
+### RC2 的訊息介面
 
-The project is treated as a long-running system rather than a finished artifact, and is maintained on an ongoing basis.
+Paper Message System V3 讓指令、按鈕、選單與表單共用 Discord Components V2 的載入、確認、分頁和錯誤樣式。操作失敗時，發起人會收到私人提示。自訂 Emoji 沿用原本的設計。
 
-## Overview
+## 啟動測試 Bot
 
-Paper is developed as a long-running application with several interconnected components:
+搭配 **Paper-NodeLink 3.10.0-paper.1** 與 **Dashboard 1.0.0-rc.1**。RC2 沿用 RC1 的介面。以下指令從這份 README 所在的版本開始，使用與 CI 一致的 Node.js 26 和 pnpm 12.11.2。
 
-- A Discord client responsible for events, commands, and interactions.
-- A modular command and event system.
-- A music subsystem powered by lavalink-client and NodeLink.
-- MongoDB-backed data persistence.
-- Redis-based caching.
-- An HTTP API built with Fastify.
-- Background jobs and scheduled tasks.
-- Error monitoring and operational health checks.
+1. 在 [Discord Developer Portal](https://discord.com/developers/applications) 建立測試應用程式，在 Bot 頁啟用 **Server Members Intent**。用 `bot` 和 `applications.commands` 將它安裝到測試伺服器。確認 Bot 能在測試文字頻道傳送訊息，並在語音頻道連線和說話。
+2. 準備獨立的 MongoDB 資料庫，啟動 NodeLink，記下主機、連接埠及密碼。
+3. 在專案根目錄安裝依賴。已有 `.env.local` 時，直接編輯原檔。
 
-These components provide a practical environment for exploring the engineering challenges that arise when a small application grows into a system with multiple responsibilities.
+```sh
+pnpm install --frozen-lockfile
+cp -n .env.example .env.local
+```
 
-## Engineering Highlights
+Paper 優先讀取 `.env.local`，找不到才讀取 `.env`。在同一份檔案填入下列設定，並自行補上範本未列出的 `TEST_TOKEN`。
 
-### Modular Application Architecture
+| 變數 | 本機設定 |
+| --- | --- |
+| `NODE_ENV`、`TEST_TOKEN` | 設為 `development` 並填入測試 Bot 的 token。只有 `production` 使用 `DISCORD_TOKEN`。 |
+| `DATABASE_URI` | MongoDB 連線字串，包含測試資料庫名稱。 |
+| `NODELINK_HOST`、`NODELINK_PORT`、`NODELINK_PASSWORD` | 對應 NodeLink 服務的主機、數字連接埠與密碼。 |
+| `PORT` | Bot API 預設為 `3001`。 |
+| `PAPER_DASHBOARD_URL` | 面板連回網頁的網址。本機可用 `http://localhost:3000`。 |
+| `PAPER_API_SECRET` | 用 `openssl rand -hex 32` 產生一次，將同一份值設在 Dashboard 伺服器。 |
+| `REDIS_URL` | 選填。設定後可在短暫重啟時嘗試還原播放。只有記憶體快照時，重啟會失去快照。 |
 
-Paper separates major responsibilities into dedicated modules instead of placing application logic in a single entry point.
+執行 `pnpm dev`，確認測試 Bot 上線且指令可用。播放一首歌，切換暫停與繼續，再停止播放，檢查原面板是否顯示已結束。若登入失敗，先確認目前模式選用的 token。
 
-Commands, events, handlers, shared functions, and subsystem implementations are organized independently. This structure helps keep related logic discoverable and makes individual components easier to inspect and maintain.
-
-### Event-Driven Execution
-
-Discord interactions and gateway events form a central part of the application's execution model.
-
-The event-oriented design separates the occurrence of an event from the logic that handles it, allowing different application features to respond to Discord events without concentrating all behavior in one large module.
-
-### Music Subsystem
-
-The music subsystem integrates lavalink-client and NodeLink with the Discord client to support music-related functionality.
-
-It introduces additional coordination requirements beyond ordinary command handling, including player state, queue operations, asynchronous events, and interactions with external audio nodes.
-
-### Persistent State and Caching
-
-Paper integrates MongoDB and Redis for different data-management responsibilities.
-
-- **MongoDB:** Persistent application data and document-oriented storage.
-- **Redis:** Cache storage for data that benefits from fast access.
-
-Keeping persistence and caching as distinct concerns provides an opportunity to examine data lifecycle, cache consistency, failure handling, and the trade-offs between availability and correctness.
-
-### HTTP API Integration
-
-Fastify provides an HTTP interface for selected application operations and status information.
-
-The API creates a boundary between Discord-specific functionality and HTTP-based access patterns, while introducing additional engineering considerations around request validation, authorization, error handling, and service exposure.
-
-### Background Jobs and Operational Monitoring
-
-Scheduled jobs and health checks support tasks that do not belong directly inside an individual command handler.
-
-The project also integrates Sentry-related monitoring components, providing an entry point for examining error reporting and the operational needs of a long-running Node.js application.
-
-## Technology Stack
-
-| Technology | Role |
-|---|---|
-| TypeScript | Application language and static typing |
-| Node.js | JavaScript runtime |
-| Discord.js | Discord API integration |
-| lavalink-client / NodeLink | Music player and node integration |
-| Fastify | HTTP API server |
-| MongoDB | Persistent data storage |
-| Mongoose | MongoDB object modeling |
-| Redis / ioredis | Caching and Redis connectivity |
-| Sentry | Error monitoring integration |
-| pnpm | Package management |
-| Mocha / Chai | Test infrastructure |
-
-## Architecture
-
-The application is organized around feature modules, shared infrastructure, and dedicated subsystems.
+## 系統架構
 
 ```text
-src/
-├── api/                  # HTTP API
-├── Commands/             # Discord command modules
-├── Events/               # Discord and application events
-├── Structures/
-│   └── classes/          # Core application classes
-├── Functions/            # Shared functions
-├── Handlers/             # Module and interaction handlers
-├── Schemas/              # Data schemas
-├── Systems/              # Application subsystems
-├── jobs/                 # Scheduled and background jobs
-├── libs/                 # Shared libraries and integrations
-├── typings/              # TypeScript type definitions
-├── __test__/              # Test files
-└── index.ts              # Application entry point
+Discord 互動 ──▶ Paper ──▶ NodeLink ──▶ Discord 語音
+                  │
+Dashboard ──▶ Bot API ──▶ Paper 的音樂與抽獎服務
+                           ├── MongoDB  持久資料
+                           └── Redis    播放快照（選用）
 ```
 
-*The directory tree represents the intended high-level organization. Individual modules may evolve as the application develops.*
+- [指令](src/Commands)、[按鈕](src/Buttons)、[選單](src/Menus) 和 [表單](src/Modals) 處理互動。[事件](src/Events) 接收 Discord 狀態變化。
+- [系統服務](src/Systems) 管理業務狀態。修改音樂流程前可先看[播放恢復策略](docs/music-recovery.md)與[遷移說明](docs/music-system-v3-migration.md)。
+- [Bot API](src/api) 接收 Dashboard 伺服器的 Bearer 驗證請求。抽獎端點與事件格式見 [Giveaway V2 API](docs/giveaway-v2-api.md)。
 
-### Design Principles
+## 驗證與部署
 
-**Separation of concerns**
-
-Command handling, event processing, API routing, persistence, and background tasks have distinct organizational boundaries.
-
-**Reusable infrastructure**
-
-Shared handlers, utility functions, and application classes reduce the need to duplicate common infrastructure across features.
-
-**Integration-oriented design**
-
-The application coordinates multiple libraries and services, making interface boundaries and failure behavior important parts of the overall design.
-
-**Incremental evolution**
-
-The modular structure provides room to refine individual components without requiring every feature to be reorganized at once.
-
-## Development
-
-Paper uses TypeScript, Node.js, and pnpm.
-
-### Prerequisites
-
-- Node.js
-- pnpm
-- A Discord application and bot token for runtime execution
-- MongoDB and Redis instances for the corresponding integrations
-- Any additional service credentials required by the enabled features
-
-### Installation
-
-Clone the repository and install its dependencies:
-
-```bash
-git clone https://github.com/Paper1988/Paper.git
-cd Paper
-pnpm install
+```sh
+pnpm lint
+pnpm check:messages
+pnpm test
 ```
 
-Configure the required environment variables for your local environment before starting the application.
+`pnpm test` 會先編譯再執行 Mocha。需要單獨檢查 Redis 時執行 `pnpm test:redis`。測試請使用隔離的服務與憑證。
 
-### Available Scripts
+依序更新 NodeLink、Paper、Dashboard。Paper 在部署環境設定 `NODE_ENV=production` 與 `DISCORD_TOKEN`，執行 `pnpm build` 和 `pnpm start`，確認 Discord 指令已重新註冊。將面板連結改為使用者可開啟的 HTTPS 網址，並驗證語音、抽獎結算、公告及權限限制。請勿提交 token、密碼或 webhook 網址。
 
-| Command | Description |
-|---|---|
-| `pnpm dev` | Run the application in development mode with file watching |
-| `pnpm build` | Compile TypeScript and resolve configured path aliases |
-| `pnpm start` | Start the compiled application |
-| `pnpm build:watch` | Watch and recompile TypeScript sources |
-| `pnpm format` | Format project files with Prettier |
-| `pnpm format:check` | Check formatting without applying changes |
-| `pnpm lint:fix` | Run ESLint with automatic fixes |
-| `pnpm test` | Build the project and run the configured Mocha test suite |
-| `pnpm test:redis` | Build the project and run the Redis-specific test file |
-
-The test scripts compile the project before executing tests. Tests that depend on external services may also require the corresponding services to be available.
-
-## Engineering Focus
-
-Beyond its feature set, Paper is primarily an exercise in building and maintaining a multi-subsystem application over time. The project puts the following into practice:
-
-- **Service integration** — coordinating Discord.js, a lavalink-client and NodeLink music subsystem, MongoDB, Redis, and a Fastify HTTP API within a single runtime.
-- **Separation of concerns** — commands, events, handlers, persistence, and background jobs are organized as independent modules rather than a single entry point.
-- **Data lifecycle management** — distinct responsibilities for persistent storage (MongoDB / Mongoose) and caching (Redis / ioredis).
-- **Operational awareness** — scheduled jobs, health checks, and Sentry-based error monitoring for a long-running process.
-- **Codebase maintainability** — a full JavaScript-to-TypeScript migration, enforced formatting and linting (Prettier, ESLint), and a Mocha / Chai test setup.
-
-## Engineering Considerations
-
-A project involving asynchronous events, persistent storage, caching, and external services presents several useful areas for continued engineering work.
-
-### Reliability
-
-- Define predictable startup and shutdown behavior.
-- Handle connection failures and reconnection scenarios.
-- Avoid race conditions during initialization.
-- Make background task failures observable.
-
-### Type Safety
-
-- Prefer explicit types for application boundaries.
-- Avoid unnecessary escape hatches such as `any`.
-- Keep shared interfaces consistent across the Discord client, API, and subsystem implementations.
-
-### API Security
-
-- Apply authentication and authorization where required.
-- Validate incoming request parameters and payloads.
-- Limit access to state-changing operations.
-- Review network exposure and cross-origin policies independently.
-
-### Testing
-
-- Add unit tests for isolated application logic.
-- Test failure paths as well as successful execution.
-- Cover interactions with persistence and caching.
-- Verify API behavior, validation, and authorization.
-
-These areas are part of the ongoing engineering considerations for the project. Their inclusion here should not be interpreted as a claim that every item has already been fully implemented or verified.
-
-## Planned Improvements
-
-Potential areas for further development include:
-
-- Strengthening API authentication and authorization.
-- Improving startup sequencing and graceful shutdown.
-- Expanding test coverage for critical application paths.
-- Improving type safety across subsystem boundaries.
-- Adding more explicit validation and error-handling conventions.
-- Documenting architectural decisions and operational behavior.
-- Integrating automated checks into a continuous integration workflow.
-
-The goal is not simply to add more features, but to improve the clarity, reliability, and maintainability of the existing system.
-
-## Current Capabilities
-
-The following are already implemented and form the working foundation of the project:
-
-- **Multi-service integration** — Discord.js, a lavalink-client and NodeLink music subsystem, MongoDB, Redis, and a Fastify HTTP API running within a single application.
-- **Modular architecture** — commands, events, handlers, subsystems, and background jobs organized as independent modules.
-- **Persistence and caching** — MongoDB (via Mongoose) for persistent data and Redis (via ioredis) as a distinct caching layer.
-- **Scheduled and background jobs** — tasks that run outside individual command handlers.
-- **Error monitoring** — Sentry integration for a long-running process.
-- **TypeScript codebase** — migrated in full from an earlier JavaScript implementation.
-- **Tooling and quality** — enforced linting and formatting (ESLint, Prettier), a Mocha / Chai test setup, and pnpm-based dependency management.
-- **Secret hygiene** — environment configuration via `.env.example`, with no credentials committed to the repository.
-
-## Project Scope
-
-Paper is a personal development project and an ongoing engineering exercise.
-
-This repository documents the project's architecture, implementation choices, and technical direction. It is not intended to serve as a hosted service or a promise of support for independent deployments.
-
-## License
-
-This project is distributed under the MIT License. See [LICENSE](LICENSE) for details.
+[MIT 授權](LICENSE)
