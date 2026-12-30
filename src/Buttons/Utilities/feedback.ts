@@ -1,3 +1,4 @@
+import { paperMessage } from '@/Systems/UI/PaperMessage.js'
 import BugReportDB from '@/Structures/Schemas/Report.js'
 import { ButtonInteraction, Client, EmbedBuilder } from 'discord.js'
 
@@ -26,7 +27,7 @@ export default {
         if (user) {
             await user
                 .send({
-                    embeds: [fixed]
+                    ...paperMessage({ embeds: [fixed] }, 'success')
                 })
                 .catch(() => {
                     console.log('User has DMs disabled')

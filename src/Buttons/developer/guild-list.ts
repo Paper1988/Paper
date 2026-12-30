@@ -1,8 +1,22 @@
+import { paperMessage } from '@/Systems/UI/PaperMessage.js'
 import { AttachmentBuilder, ButtonInteraction, Client, MessageFlags } from 'discord.js'
+import { interactionUtils } from '@/libs/utils/interactionUtils.js'
 
 export default {
     id: 'guildlist',
     async execute(interaction: ButtonInteraction, client: Client) {
+        if (!interactionUtils.isDeveloper(interaction.user.id)) {
+            return interaction.reply(
+                paperMessage(
+                    {
+                        content: '這項操作僅限於開發人員使用。',
+                        flags: MessageFlags.Ephemeral
+                    },
+                    'warning'
+                )
+            )
+        }
+
         const guilds = client.guilds.cache.sort((a, b) => b.memberCount - a.memberCount)
 
         const description = guilds
@@ -14,6 +28,8 @@ export default {
             name: 'servers.txt'
         })
 
-        await interaction.reply({ files: [output], flags: MessageFlags.Ephemeral })
+        await interaction.reply(
+            paperMessage({ files: [output], flags: MessageFlags.Ephemeral }, 'info')
+        )
     }
 }

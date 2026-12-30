@@ -1,8 +1,12 @@
+import fastifyRateLimit from '@fastify/rate-limit'
+import { registerAnnouncements } from './routes/announcements.js'
 import { timingSafeEqual } from 'node:crypto'
 import type { PaperClient } from '@/Structures/classes/PaperClient.js'
 import { Logger } from '@/libs/utils/logger.js'
 import fastifyCors from '@fastify/cors'
 import Fastify, { type FastifyInstance } from 'fastify'
+
+import { createRateLimiter } from './rateLimit.js'
 import { registerCoreRoutes } from './routes/core.js'
 import { registerGiveawayRoutes } from './routes/giveaways.js'
 import { registerMusicRoutes } from './routes/music.js'
@@ -11,12 +15,27 @@ export class ApiServer {
     private fastify: FastifyInstance
 
     constructor(client: PaperClient) {
-        this.fastify = Fastify({ logger: true })
+        this.fastify = Fastify({ logger: true, bodyLimit: 64 * 1024 })
         this.setupCors()
         this.setupAuthentication()
-        registerCoreRoutes(this.fastify, client)
-        registerGiveawayRoutes(this.fastify, client)
-        registerMusicRoutes(this.fastify, client)
+        const rateLimit = createRateLimiter()
+        // Authenticate before trusting the forwarded identity. Keep the shared bounded
+        // preHandler as a second guard across methods and per-route LRU evictions.
+        void this.fastify.register(fastifyRateLimit, {
+            global: false,
+            cache: 1000,
+            keyGenerator: (req) => {
+                const id = req.headers['x-discord-id']
+                return typeof id === 'string' && /^\d{17,20}$/.test(id) ? id : req.ip
+            },
+            errorResponseBuilder: () => ({ statusCode: 429, message: '請求過於頻繁，請稍後再試' })
+        })
+        void this.fastify.register(async (app) => {
+            registerAnnouncements(app, client, rateLimit)
+            registerCoreRoutes(app, client, rateLimit)
+            registerGiveawayRoutes(app, client, rateLimit)
+            registerMusicRoutes(app, client, rateLimit)
+        })
     }
 
     private setupCors() {
@@ -37,8 +56,8 @@ export class ApiServer {
         this.fastify.addHook('onRequest', async (request, reply) => {
             if (request.method === 'OPTIONS') return
 
-            const publicPaths = new Set(['/health', '/api/bot-status'])
-            if (publicPaths.has(request.url.split('?')[0] ?? '')) return
+            const path = request.url.split('?')[0] ?? ''
+            if (path === '/health') return
 
             const expectedSecret = process.env.PAPER_API_SECRET
             if (!expectedSecret) {
@@ -62,7 +81,7 @@ export class ApiServer {
 
     async start() {
         const port = process.env.PORT ? Number.parseInt(process.env.PORT, 10) : 3001
-        const host = '0.0.0.0'
+        const host = process.env.PAPER_API_PROBE === 'true' ? '127.0.0.1' : '0.0.0.0'
 
         try {
             await this.fastify.listen({ port, host })
@@ -72,5 +91,9 @@ export class ApiServer {
             this.fastify.log.error(error)
             throw error
         }
+    }
+
+    async close(): Promise<void> {
+        await this.fastify.close()
     }
 }

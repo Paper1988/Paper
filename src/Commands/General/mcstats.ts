@@ -1,24 +1,130 @@
+import { PaperFeedback } from '@/Systems/UI/PaperFeedback.js'
 import {
     ActionRowBuilder,
     ButtonBuilder,
-    ButtonInteraction,
     ButtonStyle,
     ChatInputCommandInteraction,
-    EmbedBuilder,
+    ContainerBuilder,
     MessageFlags,
-    SlashCommandBuilder
+    SeparatorBuilder,
+    SeparatorSpacingSize,
+    SlashCommandBuilder,
+    TextDisplayBuilder
 } from 'discord.js'
 
+type MinecraftEdition = 'java' | 'bedrock'
+
 interface MinecraftServerResponse {
-    status: 'success' | 'error'
     online: boolean
-    server: {
-        name: string
+    host?: string
+    port?: number
+    version?: {
+        name?: string
+        name_clean?: string
     }
-    players: {
-        max: number
-        now: number
+    players?: {
+        max?: number
+        online?: number
     }
+    motd?: {
+        clean?: string
+        raw?: string
+    }
+}
+
+const ACCENT_COLOR = 0xa3a3a3
+const REFRESH_CUSTOM_ID = 'mcstats:refresh'
+const REFRESH_TIMEOUT_MS = 15 * 60 * 1000
+
+function divider() {
+    return new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small)
+}
+
+function buildContainer(title: string, body: string): ContainerBuilder {
+    return new ContainerBuilder()
+        .setAccentColor(ACCENT_COLOR)
+        .addTextDisplayComponents(new TextDisplayBuilder().setContent(`# ${title}\n${body}`))
+}
+
+function buildServerInfo(
+    address: string,
+    edition: MinecraftEdition,
+    data: MinecraftServerResponse
+): ContainerBuilder {
+    const editionLabel = edition === 'java' ? 'Java Edition' : 'Bedrock Edition'
+
+    const playerCount =
+        typeof data.players?.online === 'number' && typeof data.players?.max === 'number'
+            ? `${data.players.online.toLocaleString()} / ${data.players.max.toLocaleString()}`
+            : '目前無法取得'
+
+    const details = [
+        `**版本** · ${data.version?.name_clean || data.version?.name || '未知'}`,
+        `**在線玩家** · ${playerCount}`
+    ]
+
+    const motd = data.motd?.clean?.trim()
+    if (motd) {
+        const safeMotd = motd.length > 300 ? `${motd.slice(0, 297)}…` : motd
+        const formattedMotd = safeMotd.replace(/```/g, 'ˋˋˋ')
+        details.push(`**伺服器公告**\n\`\`\`text\n${formattedMotd}\n\`\`\``)
+    }
+
+    return new ContainerBuilder()
+        .setAccentColor(ACCENT_COLOR)
+        .addTextDisplayComponents(
+            new TextDisplayBuilder().setContent(
+                `# Minecraft 伺服器\n` +
+                    `**${address}** · ${editionLabel}\n\n` +
+                    `**狀態** · ${data.online ? '在線' : '離線'}\n` +
+                    details.join('\n')
+            )
+        )
+        .addSeparatorComponents(divider())
+        .addTextDisplayComponents(
+            new TextDisplayBuilder().setContent(
+                '資料由 mcstatus.io 提供，狀態與玩家數可能有短暫延遲。'
+            )
+        )
+}
+
+function buildRefreshRow(disabled = false) {
+    return new ActionRowBuilder<ButtonBuilder>().addComponents(
+        new ButtonBuilder()
+            .setCustomId(REFRESH_CUSTOM_ID)
+            .setLabel('刷新資料')
+            .setEmoji('🔄')
+            .setStyle(ButtonStyle.Secondary)
+            .setDisabled(disabled)
+    )
+}
+
+async function fetchServerStatus(
+    address: string,
+    edition: MinecraftEdition
+): Promise<MinecraftServerResponse> {
+    const url = `https://api.mcstatus.io/v2/status/${edition}/${encodeURIComponent(address)}`
+    const response = await fetch(url, {
+        headers: { Accept: 'application/json' },
+        signal: AbortSignal.timeout(8_000)
+    })
+
+    if (!response.ok) {
+        const detail = (await response.text()).slice(0, 200)
+        throw new Error(`mcstatus.io returned HTTP ${response.status}: ${detail}`)
+    }
+
+    const data: unknown = await response.json()
+    if (
+        typeof data !== 'object' ||
+        data === null ||
+        !('online' in data) ||
+        typeof data.online !== 'boolean'
+    ) {
+        throw new Error('mcstatus.io returned an invalid response')
+    }
+
+    return data as MinecraftServerResponse
 }
 
 export default {
@@ -26,83 +132,116 @@ export default {
         .setName('mcstats')
         .setNameLocalization('zh-TW', '伺服器資訊')
         .setNameLocalization('ja', 'マインクラフトサーバー情報')
-        .setDescription('display a Minecraft server information')
-        .setDescriptionLocalization('zh-TW', '顯示Minecraft伺服器的資訊')
-        .setDescriptionLocalization('ja', 'Minecraftサーバーの情報を表示')
+        .setDescription('Display Minecraft server information')
+        .setDescriptionLocalization('zh-TW', '顯示 Minecraft 伺服器的資訊')
+        .setDescriptionLocalization('ja', 'Minecraft サーバーの情報を表示')
         .addStringOption((option) =>
             option
                 .setName('server-ip')
                 .setNameLocalization('zh-TW', '伺服器ip')
                 .setNameLocalization('ja', 'サーバーip')
-                .setDescription('Ip address of the server')
-                .setDescriptionLocalization('zh-TW', '伺服器的ip')
-                .setDescriptionLocalization('ja', 'サーバーのip')
+                .setDescription('IP address or hostname of the server')
+                .setDescriptionLocalization('zh-TW', '伺服器的 IP 或網域名稱')
+                .setDescriptionLocalization('ja', 'サーバーの IP アドレスまたはホスト名')
+                .setRequired(true)
+        )
+        .addStringOption((option) =>
+            option
+                .setName('edition')
+                .setNameLocalization('zh-TW', '版本')
+                .setNameLocalization('ja', 'エディション')
+                .setDescription('Minecraft server edition')
+                .setDescriptionLocalization('zh-TW', '選擇 Minecraft 伺服器版本')
+                .setDescriptionLocalization('ja', 'Minecraft サーバーのエディションを選択')
+                .addChoices(
+                    { name: 'Java Edition', value: 'java' },
+                    { name: 'Bedrock Edition', value: 'bedrock' }
+                )
                 .setRequired(true)
         ),
     async execute(interaction: ChatInputCommandInteraction) {
-        const ip = interaction.options.getString('server-ip')
+        const address = interaction.options.getString('server-ip')?.trim()
+        const edition = interaction.options.getString('edition') as MinecraftEdition | null
 
-        let msg: any
-        async function sendMessage(
-            message: string,
-            button?: ActionRowBuilder | boolean,
-            updated?: ChatInputCommandInteraction | ButtonInteraction | boolean
+        if (
+            !address ||
+            address.length > 253 ||
+            /[\s/\\]/.test(address) ||
+            !edition ||
+            !['java', 'bedrock'].includes(edition)
         ) {
-            const embed = new EmbedBuilder().setColor('Blurple').setDescription(message)
-
-            if (button) {
-                const buttonRow = new ActionRowBuilder<ButtonBuilder>().addComponents(
-                    new ButtonBuilder()
-                        .setCustomId('mcstats:refresh')
-                        .setLabel('🔄 刷新數據')
-                        .setStyle(ButtonStyle.Primary)
-                )
-
-                if (updated) {
-                    await interaction.editReply({
-                        embeds: [embed],
-                        components: [buttonRow]
-                    })
-                    await (updated as ChatInputCommandInteraction).followUp({
-                        content: '<:correct:1265560254708711467> | 已刷新數據!',
-                        flags: MessageFlags.Ephemeral
-                    })
-                } else {
-                    msg = await interaction.reply({
-                        embeds: [embed],
-                        components: [buttonRow],
-                        flags: MessageFlags.Ephemeral
-                    })
-                }
-            } else {
-                await interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral })
-            }
-        }
-
-        const getData = await fetch(`https://mcapi.us/server/status?ip=${ip}`)
-        const response = (await getData.json()) as MinecraftServerResponse
-
-        if (response.status == 'error') {
-            await sendMessage(`<:warning:1265562532857380936> | \`${ip}\` 處於離線狀態或不存在!`)
-        } else if (response.status == 'success') {
-            await sendMessage(
-                `<:globe:1265560486208864318> | **Minecraft 伺服器**:\n\n在線: ${response.online}\n名稱: ${response.server.name}\nIP: ${ip!.toLowerCase()}\n最大玩家上限: ${response.players.max}\n在線玩家: ${response.players.now}`,
-                true
-            )
-            const collector = msg.createMessageComponentCollector()
-            collector.on('collect', async (buttonInteraction: ButtonInteraction) => {
-                if (buttonInteraction.customId == 'mcstats:refresh') {
-                    const updatedData = await fetch(`https://mcapi.us/server/status?ip=${ip}`)
-                    const updatedResponse = (await updatedData.json()) as MinecraftServerResponse
-                    await sendMessage(
-                        `<:globe:1265560486208864318> | **Minecraft 伺服器**:\n\n在線: ${updatedResponse.online}\n名稱: ${updatedResponse.server.name}\nIP: ${ip!.toLowerCase()}\n最大玩家上限: ${updatedResponse.players.max}\n在線玩家: ${updatedResponse.players.now}`,
-                        true,
-                        buttonInteraction
+            return interaction.reply({
+                flags: MessageFlags.Ephemeral | MessageFlags.IsComponentsV2,
+                components: [
+                    buildContainer(
+                        '輸入資料無效',
+                        '請輸入有效的 Minecraft 伺服器 IP 或網域名稱，並選擇 Java 或 Bedrock Edition。'
                     )
-                } else {
-                    return
-                }
+                ]
             })
         }
+
+        const normalizedAddress = address.toLowerCase()
+        const editionLabel = edition === 'java' ? 'Java Edition' : 'Bedrock Edition'
+        const loadingContainer = PaperFeedback.loading(
+            `正在查詢 ${editionLabel} 伺服器 \`${normalizedAddress}\` 的狀態。`
+        ).components[0]!
+        await interaction.reply({
+            flags: MessageFlags.Ephemeral | MessageFlags.IsComponentsV2,
+            components: [loadingContainer]
+        })
+
+        let currentContainer: ContainerBuilder
+
+        try {
+            const data = await fetchServerStatus(normalizedAddress, edition)
+            currentContainer = buildServerInfo(normalizedAddress, edition, data)
+        } catch (error) {
+            console.error('[mcstats] Failed to fetch server status:', error)
+            currentContainer = buildContainer(
+                '查詢服務暫時無法使用',
+                `目前無法取得 \`${normalizedAddress}\` 的狀態。請確認伺服器位址與版本選擇正確，或稍後再試。`
+            )
+        }
+
+        await interaction.editReply({
+            components: [currentContainer, buildRefreshRow()]
+        })
+
+        const message = await interaction.fetchReply()
+        const collector = message.createMessageComponentCollector({
+            time: REFRESH_TIMEOUT_MS
+        })
+
+        collector.on('collect', async (buttonInteraction) => {
+            if (buttonInteraction.customId !== REFRESH_CUSTOM_ID) return
+
+            await buttonInteraction.deferUpdate()
+
+            try {
+                const data = await fetchServerStatus(normalizedAddress, edition)
+                currentContainer = buildServerInfo(normalizedAddress, edition, data)
+            } catch (error) {
+                console.error('[mcstats] Failed to refresh server status:', error)
+                currentContainer = buildContainer(
+                    '刷新失敗',
+                    `暫時無法更新 \`${normalizedAddress}\` 的狀態，請稍後再試。`
+                )
+            }
+
+            await interaction.editReply({
+                components: [currentContainer, buildRefreshRow()]
+            })
+        })
+
+        collector.on('end', async () => {
+            try {
+                await interaction.editReply({
+                    components: [currentContainer, buildRefreshRow(true)]
+                })
+            } catch {
+                // The original interaction may have expired or the message may have been deleted.
+            }
+        })
     }
 }

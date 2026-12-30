@@ -1,3 +1,4 @@
+import { paperEdit, paperMessage } from '@/Systems/UI/PaperMessage.js'
 import type { CommandType } from '@/typings/command.js'
 import translate from '@iamtraction/google-translate'
 import {
@@ -21,16 +22,27 @@ export default {
         const text = targetMessage?.content
 
         if (!text) {
-            return interaction.reply({
-                content: '<:warning:1265562532857380936> | 無法翻譯空白訊息!',
-                flags: MessageFlags.Ephemeral
-            })
+            return interaction.reply(
+                paperMessage(
+                    {
+                        content: '<:warning:1265562532857380936> | 無法翻譯空白訊息!',
+                        flags: MessageFlags.Ephemeral
+                    },
+                    'warning'
+                )
+            )
         }
 
-        await interaction.reply({
-            content: '<a:discord_loading:1342772648282689546> | 正在翻譯你的訊息至**繁體中文**...',
-            flags: MessageFlags.Ephemeral
-        })
+        await interaction.reply(
+            paperMessage(
+                {
+                    content:
+                        '<a:discord_loading:1342772648282689546> | 正在翻譯你的訊息至**繁體中文**...',
+                    flags: MessageFlags.Ephemeral
+                },
+                'loading'
+            )
+        )
 
         await translate(text, { to: 'zh-tw' })
             .then(async (res) => {
@@ -56,22 +68,33 @@ export default {
                         { name: '語言: ', value: `${langName}`, inline: false }
                     )
 
-                await interaction.editReply({
-                    content: '',
-                    embeds: [successEmbed]
-                })
+                await interaction.editReply(
+                    paperEdit(
+                        {
+                            content: '',
+                            embeds: [successEmbed]
+                        },
+                        'success'
+                    )
+                )
             })
             .catch((err) => {
-                interaction.editReply({
-                    embeds: [
-                        new EmbedBuilder()
-                            .setColor('Red')
-                            .setDescription(
-                                `<:warning:1265562532857380936> | 發生錯誤: \`${err.message}\``
-                            )
-                            .setFooter({ text: '請協助回報!' })
-                    ]
-                })
+                console.error('翻譯失敗', err)
+                return interaction.editReply(
+                    paperEdit(
+                        {
+                            embeds: [
+                                new EmbedBuilder()
+                                    .setColor('Red')
+                                    .setDescription(
+                                        `<:warning:1265562532857380936> | 翻譯失敗，請稍後再試。`
+                                    )
+                                    .setFooter({ text: '請協助回報!' })
+                            ]
+                        },
+                        'error'
+                    )
+                )
             })
     }
 } as CommandType

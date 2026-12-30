@@ -1,3 +1,4 @@
+import { paperEdit } from '@/Systems/UI/PaperMessage.js'
 import CommandUsage from '@/Structures/Schemas/commandUsage.js'
 import WeeklyStats from '@/Structures/Schemas/weeklyStats.js'
 import { ChatInputCommandInteraction, EmbedBuilder, SlashCommandBuilder } from 'discord.js'
@@ -28,7 +29,7 @@ export default {
         let weeks: Date[] = []
 
         switch (period) {
-            case 'week':
+            case 'week': {
                 // 本週 vs 上週
                 const thisWeekStart = new Date(now)
                 thisWeekStart.setUTCDate(thisWeekStart.getUTCDate() - thisWeekStart.getUTCDay() + 1)
@@ -40,7 +41,7 @@ export default {
                 weeks = [lastWeekStart, thisWeekStart]
                 title = '本週 vs 上週 比較'
                 break
-
+            }
             case 'month':
                 // 過去4週
                 weeks = []
@@ -112,7 +113,9 @@ export default {
         }
 
         if (weeklyData.length === 0) {
-            return interaction.editReply('沒有足夠的統計資料進行趨勢分析。')
+            return interaction.editReply(
+                paperEdit({ content: '沒有足夠的統計資料進行趨勢分析。' }, 'warning')
+            )
         }
 
         // 創建嵌入訊息
@@ -261,7 +264,7 @@ export default {
             })
         }
 
-        await interaction.editReply({ embeds: [embed] })
+        await interaction.editReply(paperEdit({ embeds: [embed] }, 'info'))
     }
 }
 

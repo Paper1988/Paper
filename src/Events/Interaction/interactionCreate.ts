@@ -1,4 +1,17 @@
 import {
+    claimMusicInteraction,
+    terminalInteractionError,
+    musicPreflight,
+    isMusicInteraction
+} from '@/Systems/Music/interactions/Lifecycle.js'
+import {
+    issue,
+    problems,
+    fromFailure,
+    sendMusicError,
+    deferMusic
+} from '@/Systems/Music/MusicFeedback.js'
+import {
     AutocompleteInteraction,
     ButtonInteraction,
     ChannelSelectMenuInteraction,
@@ -10,7 +23,6 @@ import {
     StringSelectMenuInteraction,
     UserContextMenuCommandInteraction,
     UserSelectMenuInteraction,
-    MessageFlags,
     type Interaction
 } from 'discord.js'
 import type { PaperClient } from '@/Structures/classes/PaperClient.js'
@@ -36,9 +48,21 @@ export default {
     name: 'interactionCreate',
     async execute(client: PaperClient, interaction: Interaction) {
         try {
-            if (await checkBlacklist(interaction)) return
+            if (interaction.isRepliable() && isMusicInteraction(interaction)) {
+                if (!claimMusicInteraction(interaction)) return
+                if (interaction.isChatInputCommand()) await deferMusic(interaction)
+                const allowed = await musicPreflight(
+                    interaction,
+                    checkBlacklist(interaction, async (message) => {
+                        await sendMusicError(interaction, issue(message, 'permission'))
+                    })
+                )
+                if (!allowed) return
+            } else if (await checkBlacklist(interaction)) return
 
-            if (interaction.isChatInputCommand()) return await handleSlashCommand(interaction, client)
+            if (interaction.isChatInputCommand()) {
+                return await handleSlashCommand(interaction, client)
+            }
             if (interaction.isButton()) return await handleButton(interaction, client)
             if (interaction.isModalSubmit()) return await handleModal(interaction, client)
             if (
@@ -47,10 +71,21 @@ export default {
                 interaction.isRoleSelectMenu() ||
                 interaction.isChannelSelectMenu() ||
                 interaction.isMentionableSelectMenu()
-            ) return await handleSelectMenu(interaction, client)
-            if (interaction.isContextMenuCommand()) return await handleContextMenu(interaction, client)
+            ) {
+                return await handleSelectMenu(interaction, client)
+            }
+            if (interaction.isContextMenuCommand()) {
+                return await handleContextMenu(interaction, client)
+            }
             if (interaction.isAutocomplete()) return await handleAutocomplete(interaction, client)
         } catch (error) {
+            if (interaction.isRepliable() && isMusicInteraction(interaction)) {
+                if (terminalInteractionError(error)) return
+                await sendMusicError(interaction, fromFailure(error)).catch((err) =>
+                    Logger.error('Music feedback failed', err)
+                )
+                return
+            }
             await handleInteractionError(error, interaction)
         }
     }
@@ -75,22 +110,31 @@ async function recordUsage(interaction: ChatInputCommandInteraction) {
 async function handleSlashCommand(interaction: ChatInputCommandInteraction, client: PaperClient) {
     const command = client.commands.get(interaction.commandName)
     if (!command) {
+        if (isMusicInteraction(interaction)) return sendMusicError(interaction, problems.expired)
         return interactionUtils.sendErrorResponse(interaction, CONFIG.MESSAGES.COMMAND_NOT_FOUND)
     }
 
+    // 檢查此伺服器是否停用了目前指令
     if (interaction.guildId) {
         try {
             const guildConfig = await GuildConfig.findOne({ guildId: interaction.guildId }).lean()
             if (guildConfig?.disabledCommands.includes(interaction.commandName)) {
-                await interaction.reply({
-                    content: '此伺服器已停用此指令。',
-                    flags: MessageFlags.Ephemeral
-                })
+                if (isMusicInteraction(interaction)) {
+                    return sendMusicError(
+                        interaction,
+                        issue('此伺服器已停用此指令。', 'permission')
+                    )
+                }
+                await interactionUtils.sendErrorResponse(interaction, '此伺服器已停用此指令。')
                 return
             }
         } catch (error) {
             Logger.error('讀取伺服器指令設定失敗:', error)
-            return interactionUtils.sendErrorResponse(interaction, '讀取伺服器設定失敗，請稍後再試。')
+            if (isMusicInteraction(interaction)) return sendMusicError(interaction, problems.failed)
+            return interactionUtils.sendErrorResponse(
+                interaction,
+                '讀取伺服器設定失敗，請稍後再試。'
+            )
         }
     }
 
@@ -119,12 +163,18 @@ async function handleSlashCommand(interaction: ChatInputCommandInteraction, clie
     const subCommandGroup = interaction.options.getSubcommandGroup(false)
     const subCommand = interaction.options.getSubcommand(false)
     if (subCommand) {
-        const key = subCommandGroup
+        const subcommandKey = subCommandGroup
             ? `${interaction.commandName}.${subCommandGroup}.${subCommand}`
             : `${interaction.commandName}.${subCommand}`
-        const subCommandFile = client.subCommands.get(key)
+        const subCommandFile = client.subCommands.get(subcommandKey)
         if (!subCommandFile) {
-            return interactionUtils.sendErrorResponse(interaction, CONFIG.MESSAGES.COMMAND_NOT_FOUND)
+            if (isMusicInteraction(interaction)) {
+                return sendMusicError(interaction, problems.expired)
+            }
+            return interactionUtils.sendErrorResponse(
+                interaction,
+                CONFIG.MESSAGES.COMMAND_NOT_FOUND
+            )
         }
         await subCommandFile.execute(interaction, client)
     } else {
@@ -139,6 +189,7 @@ async function handleButton(interaction: ButtonInteraction, client: PaperClient)
     const button = client.buttons.get(buttonId!)
 
     if (!button) {
+        if (isMusicInteraction(interaction)) return sendMusicError(interaction, problems.expired)
         return interactionUtils.sendErrorResponse(interaction, CONFIG.MESSAGES.BUTTON_NOT_FOUND)
     }
 
@@ -150,6 +201,7 @@ async function handleModal(interaction: ModalSubmitInteraction, client: PaperCli
     const modal = client.modals.get(modalId!)
 
     if (!modal) {
+        if (isMusicInteraction(interaction)) return sendMusicError(interaction, problems.expired)
         return interactionUtils.sendErrorResponse(interaction, CONFIG.MESSAGES.MODAL_NOT_FOUND)
     }
 
@@ -173,6 +225,7 @@ async function handleSelectMenu(
     const menu = client.selectMenus.get(menuId!)
 
     if (!menu) {
+        if (isMusicInteraction(interaction)) return sendMusicError(interaction, problems.expired)
         return interactionUtils.sendErrorResponse(interaction, CONFIG.MESSAGES.MENU_NOT_FOUND)
     }
 
@@ -186,7 +239,10 @@ async function handleContextMenu(
     const menu = client.contextMenus.get(interaction.commandName)
 
     if (!menu) {
-        return interactionUtils.sendErrorResponse(interaction, CONFIG.MESSAGES.CONTEXT_MENU_NOT_FOUND)
+        return interactionUtils.sendErrorResponse(
+            interaction,
+            CONFIG.MESSAGES.CONTEXT_MENU_NOT_FOUND
+        )
     }
 
     await menu.execute(interaction, client)

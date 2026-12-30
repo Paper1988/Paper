@@ -1,108 +1,117 @@
-import GiveawayHistory from '@/Structures/Schemas/GiveawayHistory.js'
-import GiveawayStats from '@/Structures/Schemas/GiveawayStats.js'
-import type { ButtonType } from '@/typings/component.js'
+import { paperMessage } from '@/Systems/UI/PaperMessage.js'
+import { insights } from '@/Systems/GiveawayInsights.js'
+import Giveaway from '@/Structures/Schemas/Giveaway.js'
+import { actorFor, scopeFor } from '@/Systems/GiveawayPermissions.js'
+import { feedback } from '@/Systems/GiveawayPanel.js'
 import {
     ActionRowBuilder,
     ButtonBuilder,
-    ButtonInteraction,
     ButtonStyle,
-    EmbedBuilder
+    MessageFlags,
+    type ButtonInteraction
 } from 'discord.js'
 
-export default {
-    id: 'giveaway-stats',
-    async execute(interaction: ButtonInteraction) {
-        let stats = await GiveawayStats.findOne({ guildId: interaction.guildId })
-
-        if (!stats) {
-            stats = new GiveawayStats({
-                guildId: interaction.guildId,
-                totalGiveaways: 0,
-                activeGiveaways: 0,
-                totalPrizes: 0,
-                totalParticipants: 0,
-                totalWinners: 0
-            })
-            await stats.save()
-        }
-
-        const recentHistory = await GiveawayHistory.find({
-            guildId: interaction.guildId
-        })
-            .sort({ createdAt: -1 })
-            .limit(5)
-
-        const statsEmbed = new EmbedBuilder()
-            .setTitle('<:richpresent:1265561713969987676> | 抽獎統計')
-            .setColor('Blue')
-            .addFields(
-                {
-                    name: '總抽獎次數',
-                    value: stats.totalGiveaways.toString(),
-                    inline: true
-                },
-                {
-                    name: '進行中抽獎',
-                    value: stats.activeGiveaways.toString(),
-                    inline: true
-                },
-                {
-                    name: '總參與人次',
-                    value: stats.totalParticipants.toString(),
-                    inline: true
-                },
-                {
-                    name: '總獎品數量',
-                    value: stats.totalPrizes.toString(),
-                    inline: true
-                },
-                {
-                    name: '總得獎人數',
-                    value: stats.totalWinners.toString(),
-                    inline: true
-                },
-                { name: '\u200B', value: '\u200B', inline: true }
+export async function showStats(i: ButtonInteraction, refresh = false) {
+    if (!i.inCachedGuild() || !i.member.permissions.has('ManageGuild')) {
+        return i.reply(
+            paperMessage(
+                { flags: MessageFlags.Ephemeral, content: '需要管理伺服器權限。' },
+                'warning'
             )
-
-        if (stats.mostActiveHoster?.userId) {
-            statsEmbed.addFields({
-                name: '最活躍主持人',
-                value: `<@${stats.mostActiveHoster.userId}> (${stats.mostActiveHoster.count}次)`,
-                inline: true
-            })
-        }
-
-        if (stats.mostWonUser?.userId) {
-            statsEmbed.addFields({
-                name: '最幸運用戶',
-                value: `<@${stats.mostWonUser.userId}> (${stats.mostWonUser.count}次)`,
-                inline: true
-            })
-        }
-
-        if (recentHistory.length > 0) {
-            statsEmbed.addFields({
-                name: '最近的抽獎',
-                value: recentHistory
-                    .map(
-                        (h) =>
-                            `<:gift:1265560472409735181> ${h.prize} | 贏家: ${h.winners.length > 0 ? h.winners.map((w) => `<@${w}>`).join(', ') : '無'}`
-                    )
-                    .join('\n')
-            })
-        }
-
-        const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
-            new ButtonBuilder()
-                .setCustomId('giveaway-refresh-stats')
-                .setLabel('重新整理')
-                .setEmoji('<:update:1265562455828987968>')
-                .setStyle(ButtonStyle.Secondary)
         )
-
-        await interaction.reply({
-            embeds: [statsEmbed],
-            components: [row]
-        })
     }
-} satisfies ButtonType
+    if (refresh) await i.deferUpdate()
+    else await i.deferReply({ flags: MessageFlags.Ephemeral })
+    const actor = actorFor(i.member, i.guildId)
+    const scope = { ...scopeFor(actor), archived: { $ne: true } }
+    const [totals, recent, hosts, winners] = await Promise.all([
+        insights(actor),
+        Giveaway.find({
+            ...scope,
+            ended: true,
+            state: { $in: ['ENDED', null] },
+            hasError: { $ne: true }
+        })
+            .sort({ endedAt: -1, endAt: -1 })
+            .select('prize winners guildId channelId messageId replacementId')
+            .limit(5)
+            .lean(),
+        Giveaway.aggregate([
+            { $match: scope },
+            { $group: { _id: '$hostedBy', count: { $sum: 1 } } },
+            { $sort: { count: -1 } },
+            { $limit: 1 }
+        ]),
+        Giveaway.aggregate([
+            {
+                $match: {
+                    ...scope,
+                    ended: true,
+                    state: { $in: ['ENDED', null] },
+                    hasError: { $ne: true }
+                }
+            },
+            { $unwind: '$winners' },
+            { $group: { _id: '$winners', count: { $sum: 1 } } },
+            { $sort: { count: -1 } },
+            { $limit: 1 }
+        ])
+    ])
+    const s = totals
+    const lines = [
+        '-# 僅統計可見頻道中仍保留的活動',
+        '總活動 · ' + (s?.total ?? 0) + '　進行中 · ' + (s?.active ?? 0),
+        '參與人次 · ' + (s?.participants ?? 0) + '　得獎人次 · ' + (s?.winners ?? 0),
+        '已暫停 · ' + s.paused,
+        '### 歷史累計（已完成）',
+        '活動 · ' +
+            s.completed +
+            '　參加人次 · ' +
+            s.allEntries +
+            '　得獎人次 · ' +
+            s.allWins +
+            '　重抽 · ' +
+            s.rerolls,
+        '### 目前保留的活動'
+    ]
+    if (hosts[0]) lines.push('最活躍主持人 · <@' + hosts[0]._id + '>（' + hosts[0].count + ' 次）')
+    if (winners[0]) {
+        lines.push('最多次得獎 · <@' + winners[0]._id + '>（' + winners[0].count + ' 次）')
+    }
+    lines.push('### 最近開獎')
+    for (const g of recent) {
+        const url =
+            'https://discord.com/channels/' +
+            g.guildId +
+            '/' +
+            g.channelId +
+            '/' +
+            (g.replacementId || g.messageId)
+        lines.push(
+            '**' +
+                g.prize +
+                '** · ' +
+                (g.winners
+                    .slice(0, 3)
+                    .map((id) => '<@' + id + '>')
+                    .join(' ') || '無得獎者') +
+                ' [查看全部 ' +
+                g.winners.length +
+                ' 人](' +
+                url +
+                ')'
+        )
+    }
+    if (!recent.length) lines.push('尚無開獎紀錄。')
+    const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
+        new ButtonBuilder()
+            .setCustomId('giveaway-refresh-stats')
+            .setLabel('重新整理')
+            .setStyle(ButtonStyle.Secondary)
+    )
+    return i.editReply({
+        ...feedback('抽獎統計', lines.join('\n'), row),
+        ...(refresh && { embeds: [], content: null })
+    })
+}
+export default { id: 'giveaway-stats', execute: (i: ButtonInteraction) => showStats(i) }

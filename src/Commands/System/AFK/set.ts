@@ -1,3 +1,4 @@
+import { paperMessage } from '@/Systems/UI/PaperMessage.js'
 import DB from '@/Structures/Schemas/AFKSystem.js'
 import type { SubCommandType } from '@/typings/command.js'
 import { ChatInputCommandInteraction, EmbedBuilder, MessageFlags } from 'discord.js'
@@ -19,12 +20,14 @@ export default {
         await DB.findOneAndUpdate(
             { GuildID: guild.id, UserID: user.id },
             { Status: afkStatus, Time: createdTimestamp / 1000 },
-            { new: true, upsert: true }
+            { returnDocument: 'after', upsert: true }
         )
 
         Embed.setColor('Green').setDescription(
             `<:correct:1265560254708711467> | 你的afk狀態已被設置為: \`${afkStatus}\``
         )
-        return interaction.reply({ embeds: [Embed], flags: MessageFlags.Ephemeral })
+        return interaction.reply(
+            paperMessage({ embeds: [Embed], flags: MessageFlags.Ephemeral }, 'success')
+        )
     }
 } as SubCommandType

@@ -1,3 +1,4 @@
+import { paperMessage, paperEdit } from '@/Systems/UI/PaperMessage.js'
 import BugReport from '@/Structures/Schemas/Report.js'
 import {
     ActionRowBuilder,
@@ -206,12 +207,17 @@ export default {
                 : null
 
         // Reply with preview
-        const message = await interaction.reply({
-            content: '## 預覽:',
-            embeds: [embed],
-            components: [cancelButton, sendButton],
-            flags: MessageFlags.Ephemeral
-        })
+        const message = await interaction.reply(
+            paperMessage(
+                {
+                    content: '## 預覽:',
+                    embeds: [embed],
+                    components: [cancelButton, sendButton],
+                    flags: MessageFlags.Ephemeral
+                },
+                'confirmation'
+            )
+        )
 
         // Collector
         const collector = message.createMessageComponentCollector()
@@ -230,25 +236,37 @@ export default {
                     }).save()
                 }
 
-                await i.update({
-                    content: '',
-                    embeds: [
-                        new EmbedBuilder()
-                            .setTitle('<:correct:1265560254708711467> | 你的回報已成功提交!')
-                            .setColor('Green')
-                    ],
-                    components: []
-                })
+                await i.update(
+                    paperEdit(
+                        {
+                            content: '',
+                            embeds: [
+                                new EmbedBuilder()
+                                    .setTitle(
+                                        '<:correct:1265560254708711467> | 你的回報已成功提交!'
+                                    )
+                                    .setColor('Green')
+                            ],
+                            components: []
+                        },
+                        'success'
+                    )
+                )
             } else if (i.customId === 'report-cancel') {
-                await i.update({
-                    content: '',
-                    embeds: [
-                        new EmbedBuilder()
-                            .setTitle('<:outage:1265561329528471613> | 你的回報已成功取消!')
-                            .setColor('Red')
-                    ],
-                    components: []
-                })
+                await i.update(
+                    paperEdit(
+                        {
+                            content: '',
+                            embeds: [
+                                new EmbedBuilder()
+                                    .setTitle('<:outage:1265561329528471613> | 你的回報已成功取消!')
+                                    .setColor('Red')
+                            ],
+                            components: []
+                        },
+                        'error'
+                    )
+                )
             }
         })
     }

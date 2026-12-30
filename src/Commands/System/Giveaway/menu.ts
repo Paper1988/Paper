@@ -1,57 +1,68 @@
+import { paperMessage } from '@/Systems/UI/PaperMessage.js'
+import { dashboardLink } from '@/Systems/GiveawayPanel.js'
 import type { SubCommandType } from '@/typings/command.js'
 import {
     ActionRowBuilder,
     ButtonBuilder,
     ButtonStyle,
     ChatInputCommandInteraction,
-    EmbedBuilder,
+    ContainerBuilder,
     MessageFlags,
-    PermissionsBitField
+    PermissionsBitField,
+    TextDisplayBuilder
 } from 'discord.js'
+
+const ACCENT_COLOR = 0xa3a3a3
 
 export default {
     subCommand: 'giveaway.menu',
     async execute(interaction: ChatInputCommandInteraction) {
-        if (!interaction.memberPermissions!.has(PermissionsBitField.Flags.ManageGuild)) {
-            return interaction.reply({
-                content:
-                    '<:warning:1265562532857380936> | 你需要管理伺服器的權限才能使用抽獎系統！',
-                flags: MessageFlags.Ephemeral
-            })
+        if (!interaction.memberPermissions?.has(PermissionsBitField.Flags.ManageGuild)) {
+            return interaction.reply(
+                paperMessage(
+                    {
+                        content: '你需要「管理伺服器」權限才能管理抽獎活動。',
+                        flags: MessageFlags.Ephemeral
+                    },
+                    'warning'
+                )
+            )
         }
 
-        const giveawayEmbed = new EmbedBuilder()
-            .setColor('Purple')
-            .setTitle('<:gift:1265560472409735181> | 抽獎系統')
-            .setDescription('請選擇要執行的操作：')
-            .setTimestamp()
+        const panel = new ContainerBuilder()
+            .setAccentColor(ACCENT_COLOR)
+            .addTextDisplayComponents(
+                new TextDisplayBuilder().setContent(
+                    [
+                        '# 抽獎管理',
+                        '建立抽獎、查看參加人數，或從活動列表提前開獎。',
+                        '暫停、延期與編輯資格請使用 Dashboard。',
+                        '-# Paper Giveaway · 此管理介面僅自己可見'
+                    ].join('\n')
+                )
+            )
 
-        const buttons = new ActionRowBuilder<ButtonBuilder>().addComponents(
+        const actions = new ActionRowBuilder<ButtonBuilder>().addComponents(
             new ButtonBuilder()
                 .setCustomId('giveaway-create')
-                .setLabel('創建抽獎')
+                .setLabel('建立抽獎')
                 .setStyle(ButtonStyle.Primary)
-                .setEmoji('<:tada:1265562251981750272>'),
+                .setEmoji('🎁'),
             new ButtonBuilder()
                 .setCustomId('giveaway-list')
-                .setLabel('查看列表')
-                .setStyle(ButtonStyle.Secondary)
-                .setEmoji('<:list:1265560873876062340>'),
+                .setLabel('活動管理')
+                .setStyle(ButtonStyle.Secondary),
             new ButtonBuilder()
                 .setCustomId('giveaway-stats')
-                .setLabel('統計資訊')
+                .setLabel('活動統計')
                 .setStyle(ButtonStyle.Secondary)
-                .setEmoji('<:richpresent:1265561713969987676>'),
-            new ButtonBuilder()
-                .setCustomId('giveaway-end')
-                .setLabel('結束抽獎')
-                .setStyle(ButtonStyle.Danger)
-                .setEmoji('<:stop:1265562218498363422>')
         )
+        const link = dashboardLink(interaction.guildId!)
+        if (link) actions.addComponents(link)
 
         await interaction.reply({
-            embeds: [giveawayEmbed],
-            components: [buttons]
+            components: [panel, actions],
+            flags: MessageFlags.Ephemeral | MessageFlags.IsComponentsV2
         })
     }
 } as SubCommandType

@@ -6,6 +6,7 @@ import { Guild } from 'discord.js'
 export interface GuildMusicSettings {
     volume: number
     repeatMode: 'off' | 'track' | 'queue'
+    stayConnected?: boolean
     autoplay: boolean
 }
 
@@ -18,6 +19,15 @@ const REPEAT_MODE_MAP: Record<number, GuildMusicSettings['repeatMode']> = {
 // ==================== MusicRepository ====================
 
 export class MusicRepository {
+    static async saveVolume(guildId: string, volume: number): Promise<void> {
+        const saved = await MusicDB.findOneAndUpdate(
+            { GuildID: guildId },
+            { $set: { volume } },
+            { upsert: true, returnDocument: 'after' }
+        )
+        if (!saved) throw new Error('Volume update was not acknowledged')
+    }
+
     /**
      * 從資料庫讀取伺服器的音樂設定
      * 若無記錄則回傳預設值
@@ -30,9 +40,10 @@ export class MusicRepository {
         if (!db) return { volume: 50, repeatMode: 'off', autoplay: false }
 
         return {
-            volume: db.volume,
+            volume: Math.min(100, Math.max(0, db.volume ?? 50)),
             repeatMode: REPEAT_MODE_MAP[db.repeatMode as number] ?? 'off',
-            autoplay: db.autoplay
+            autoplay: db.autoplay,
+            stayConnected: db.stayConnected ?? false
         }
     }
 }

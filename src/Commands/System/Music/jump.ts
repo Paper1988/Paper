@@ -1,46 +1,72 @@
+import {
+    success,
+    deferMusic,
+    issue,
+    problems,
+    fromFailure,
+    sendMusicError
+} from '@/Systems/Music/MusicFeedback.js'
+import { authorizeMusic } from '@/Systems/Music/MusicPermissions.js'
 import type { PaperClient } from '@/Structures/classes/PaperClient.js'
-import { deleteMessageAfter, validateVoiceChannel } from '@/Systems/Music.js'
 import emojis from '@/libs/emoji/emoji.js'
-import { Logger } from '@/libs/utils/logger.js'
-import { ChatInputCommandInteraction, GuildMember, MessageFlags } from 'discord.js'
-import type { Player } from 'moonlink.js'
+import { ChatInputCommandInteraction } from 'discord.js'
 
 export default {
     subCommand: 'music.jump',
     async execute(interaction: ChatInputCommandInteraction, client: PaperClient) {
         const { options } = interaction
-        const member = interaction.member! as GuildMember
-        const VoiceChannel = member.voice.channel!
 
         const position = options.getNumber('position')!
 
-        if (!(await validateVoiceChannel(interaction, client, VoiceChannel))) return
-
-        const player = client.moonlink?.players.get(interaction.guildId!) as Player
-        if (!player || !player.current) {
-            return await interaction
-                .reply({
-                    content: `${emojis.warning} | 目前沒有正在播放的音樂!`,
-                    flags: MessageFlags.Ephemeral
-                })
-                .then(deleteMessageAfter)
+        const music = client.musicManager
+        const access = await authorizeMusic(interaction, client, 'player')
+        if (!access) return
+        const { player } = access
+        if (!music || !player?.currentTrack) {
+            return await sendMusicError(interaction, problems.idle)
         }
 
-        await player
-            .skip(position)
-            .then(async () => {
-                return interaction
-                    .reply({
-                        content: `${emojis.frontforward} | 成功跳至清單位置 \`${position}\` - ${player.queue.tracks[position]}`
-                    })
-                    .then(deleteMessageAfter)
+        if (
+            !Number.isInteger(position) ||
+            position === 0 ||
+            position > player.queue.length ||
+            -position > player.previousCount
+        ) {
+            return sendMusicError(
+                interaction,
+                issue('歌曲位置超出範圍，請確認播放佇列。', 'invalid')
+            )
+        }
+        await deferMusic(interaction)
+        try {
+            const moved = await client.musicSessions.runExclusive(player.guildId, async () => {
+                const refreshed = await authorizeMusic(interaction, client, 'player')
+                if (!refreshed) return
+                const live = refreshed.player
+                if (
+                    !live ||
+                    !music.isCurrent(player) ||
+                    live.playbackId !== player.playbackId ||
+                    (position > 0 &&
+                        live.queue[position - 1]?.encoded !== player.queue[position - 1]?.encoded)
+                ) {
+                    await sendMusicError(interaction, problems.stale)
+                    return
+                }
+                if (position < 0) await music.previous(player.guildId, -position - 1)
+                else await music.skip(player.guildId, position - 1)
+                return true
             })
-            .catch((err) => {
-                Logger.error(err)
-                return interaction.reply({
-                    content: `${emojis.warning} | 你提供的是無效的數字(可能是該位置沒有歌曲)!`,
-                    flags: MessageFlags.Ephemeral
-                })
-            })
+            if (moved) {
+                await interaction.editReply(
+                    success('已跳至清單位置 `' + position + '`', emojis.frontforward)
+                )
+            }
+        } catch (error) {
+            await sendMusicError(
+                interaction,
+                fromFailure(error, issue('無法跳轉，請確認播放佇列。', 'service'))
+            )
+        }
     }
 }

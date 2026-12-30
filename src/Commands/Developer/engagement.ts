@@ -1,3 +1,4 @@
+import { paperEdit } from '@/Systems/UI/PaperMessage.js'
 import CommandUsage from '@/Structures/Schemas/commandUsage.js'
 import { ChatInputCommandInteraction, EmbedBuilder, SlashCommandBuilder } from 'discord.js'
 
@@ -148,7 +149,9 @@ export default {
         const commandPatterns = data.commandPatterns
 
         if (users.length === 0) {
-            return interaction.editReply('目前沒有用戶參與度資料。')
+            return interaction.editReply(
+                paperEdit({ content: '目前沒有用戶參與度資料。' }, 'warning')
+            )
         }
 
         // 計算參與度指標
@@ -300,7 +303,7 @@ export default {
             })
         }
 
-        await interaction.editReply({ embeds: [embed] })
+        await interaction.editReply(paperEdit({ embeds: [embed] }, 'info'))
     }
 }
 
@@ -357,10 +360,12 @@ function generateEngagementInsights(
     const powerUsers = users.filter(
         (u) =>
             u.totalCommands >=
-            (users.reduce((sum, u) => sum + u.totalCommands, 0) / users.length) * 2
+            (users.reduce((sum, user) => sum + user.totalCommands, 0) / users.length) * 2
     )
     const casualUsers = users.filter(
-        (u) => u.totalCommands < users.reduce((sum, u) => sum + u.totalCommands, 0) / users.length
+        (u) =>
+            u.totalCommands <
+            users.reduce((sum, user) => sum + user.totalCommands, 0) / users.length
     )
 
     if (powerUsers.length / users.length > 0.2) {

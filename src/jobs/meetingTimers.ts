@@ -1,4 +1,5 @@
-import MeetingRepository from '@/Systems/MeetingRepository.js'
+import { paperMessage } from '@/Systems/UI/PaperMessage.js'
+import { MeetingRepository } from '@/Systems/MeetingRepository.js'
 import { TextChannel } from 'discord.js'
 import type { PaperClient } from '@/Structures/classes/PaperClient.js'
 import { MEETING_EMOJIS } from '@/libs/meeting/constants.js'
@@ -57,21 +58,14 @@ export async function checkMeetingTimers(client: PaperClient) {
             ) {
                 await sendTimerNotification(client, meeting, 'halfway')
                 await MeetingRepository.updateTimerNotification(meeting.meetingId, now)
-            }
-            // 5 minutes left reminder
-            else if (
+            } else if (
                 minutesLeft === 5 &&
                 minutesLeft * 60000 < totalDuration / 2 &&
                 timeSinceLastNotification > 30000
             ) {
                 await sendTimerNotification(client, meeting, '5min')
                 await MeetingRepository.updateTimerNotification(meeting.meetingId, now)
-            }
-            // 1 minute left reminder
-            else if (
-                minutesLeft === 1 &&
-                timeSinceLastNotification > 30000
-            ) {
+            } else if (minutesLeft === 1 && timeSinceLastNotification > 30000) {
                 await sendTimerNotification(client, meeting, '1min')
                 await MeetingRepository.updateTimerNotification(meeting.meetingId, now)
             }
@@ -87,7 +81,7 @@ async function sendTimerNotification(
     type: 'halfway' | '5min' | '1min' | 'finished'
 ) {
     try {
-        const channel = await client.channels.fetch(meeting.channelId) as TextChannel
+        const channel = (await client.channels.fetch(meeting.channelId)) as TextChannel
         if (!channel || !channel.isTextBased()) {
             return
         }
@@ -117,10 +111,15 @@ async function sendTimerNotification(
                 break
         }
 
-        await channel.send({
-            content: message,
-            allowedMentions: { parse: [] }
-        })
+        await channel.send(
+            paperMessage(
+                {
+                    content: message,
+                    allowedMentions: { parse: [] }
+                },
+                'info'
+            )
+        )
     } catch (error) {
         console.error('Error sending timer notification:', error)
     }

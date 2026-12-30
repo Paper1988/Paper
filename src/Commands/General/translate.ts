@@ -1,3 +1,4 @@
+import { paperEdit, paperMessage } from '@/Systems/UI/PaperMessage.js'
 import translate from '@iamtraction/google-translate'
 import {
     ChatInputCommandInteraction,
@@ -54,10 +55,15 @@ export default {
         const langName = interaction.options.getString('language')
         const text = interaction.options.getString('message')
 
-        await interaction.reply({
-            content: '<a:discord_loading:1342772648282689546> | 正在翻譯你的訊息...',
-            flags: MessageFlags.Ephemeral
-        })
+        await interaction.reply(
+            paperMessage(
+                {
+                    content: '<a:discord_loading:1342772648282689546> | 正在翻譯你的訊息...',
+                    flags: MessageFlags.Ephemeral
+                },
+                'loading'
+            )
+        )
 
         await translate(text!, { to: `${langName}` })
             .then((res) => {
@@ -79,22 +85,33 @@ export default {
                         },
                         { name: '語言: ', value: `${langName}`, inline: false }
                     )
-                interaction.editReply({
-                    content: '',
-                    embeds: [successEmbed]
-                })
+                return interaction.editReply(
+                    paperEdit(
+                        {
+                            content: '',
+                            embeds: [successEmbed]
+                        },
+                        'success'
+                    )
+                )
             })
             .catch((err) => {
-                interaction.editReply({
-                    embeds: [
-                        new EmbedBuilder()
-                            .setColor('Red')
-                            .setDescription(
-                                `<:warning:1265562532857380936> | 發生錯誤: \`${err.message}\``
-                            )
-                            .setFooter({ text: '請協助回報!' })
-                    ]
-                })
+                console.error('翻譯失敗', err)
+                return interaction.editReply(
+                    paperEdit(
+                        {
+                            embeds: [
+                                new EmbedBuilder()
+                                    .setColor('Red')
+                                    .setDescription(
+                                        `<:warning:1265562532857380936> | 翻譯失敗，請稍後再試。`
+                                    )
+                                    .setFooter({ text: '請協助回報!' })
+                            ]
+                        },
+                        'error'
+                    )
+                )
             })
     }
 }

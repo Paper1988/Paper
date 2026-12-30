@@ -1,197 +1,206 @@
-import type { PaperClient } from '@/Structures/classes/PaperClient.js'
-import {
-    MusicUtils,
-    PROGRESS_BAR_LENGTH,
-    VOLUME_MAX,
-    VOLUME_MIN
-} from '@/Systems/Music/MusicUtils.js'
+import { musicColors } from '@/Systems/Music/MusicPresentation.js'
 import emojis from '@/libs/emoji/emoji.js'
+import type { PaperClient } from '@/Structures/classes/PaperClient.js'
+import { MusicUtils } from './MusicUtils.js'
 import {
     ActionRowBuilder,
     ButtonBuilder,
     ButtonStyle,
-    EmbedBuilder,
-    VoiceChannel,
-    type MessageActionRowComponentBuilder
+    ContainerBuilder,
+    MessageFlags,
+    StringSelectMenuBuilder,
+    SectionBuilder,
+    ThumbnailBuilder,
+    escapeMarkdown,
+    type VoiceChannel
 } from 'discord.js'
-import { Player, Track } from 'moonlink.js'
+import type { MusicPlayerSnapshot, MusicTrack } from './types.js'
 
 // ==================== MusicRenderer ====================
 
 export class MusicRenderer {
-    /**
-     * 生成音樂播放器的三排控制按鈕
-     */
-    static buildButtons(player: Player) {
-        const createButton = (
-            customId: string,
-            emoji: string,
-            style: ButtonStyle,
-            disabled = false
-        ) =>
-            new ButtonBuilder()
-                .setCustomId(customId)
-                .setEmoji(emoji)
-                .setStyle(style)
-                .setDisabled(disabled)
-
-        const row1 = new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents([
-            createButton(
-                'autoplay',
-                emojis.update,
-                player.autoPlay ? ButtonStyle.Success : ButtonStyle.Secondary
-            ),
-            createButton(
-                'previous',
-                emojis.backforward,
-                ButtonStyle.Secondary,
-                player.previous.length === 0
-            ),
-            createButton(
-                'togglePause',
-                player.paused ? emojis.play : emojis.pause,
-                player.paused ? ButtonStyle.Primary : ButtonStyle.Secondary
-            ),
-            createButton(
-                'skip',
-                emojis.frontforward,
-                ButtonStyle.Secondary,
-                player.autoPlay ? false : player.queue.tracks.length < 1
-            ),
-            createButton('shuffle', emojis.shuffle, ButtonStyle.Secondary)
-        ])
-
-        const row2 = new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents([
-            createButton(
-                'loop',
-                emojis.loop2,
-                player.loop !== 'off' ? ButtonStyle.Success : ButtonStyle.Secondary
-            ),
-            createButton(
-                'volumeDown',
-                emojis.speaker_low,
-                ButtonStyle.Secondary,
-                player.volume <= VOLUME_MIN
-            ),
-            createButton('stop', emojis.stop, ButtonStyle.Danger),
-            createButton(
-                'volumeUp',
-                emojis.speaker,
-                ButtonStyle.Secondary,
-                player.volume >= VOLUME_MAX
-            ),
-            createButton('related', emojis.add, ButtonStyle.Secondary)
-        ])
-
-        const row3 = new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents([
-            createButton('queue', emojis.queue, ButtonStyle.Secondary),
-            createButton('addSong', emojis.friend, ButtonStyle.Secondary),
-            createButton('lyrics', emojis.list, ButtonStyle.Secondary),
-            createButton('playlist:save', emojis.download, ButtonStyle.Secondary)
-        ])
-
-        return [row1, row2, row3]
+    static dashboard(guildId: string, target?: 'lyrics' | 'queue') {
+        const base = process.env.PAPER_DASHBOARD_URL
+        if (!base || !URL.canParse(base)) return
+        const url = new URL(base)
+        if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) return
+        const page = new URL('/dashboard/music', url.origin)
+        page.searchParams.set('guildId', guildId)
+        if (target) page.hash = target
+        return new ButtonBuilder()
+            .setStyle(ButtonStyle.Link)
+            .setLabel(
+                target === 'lyrics'
+                    ? '開啟同步歌詞'
+                    : target === 'queue'
+                      ? '管理佇列'
+                      : '在 Dashboard 開啟播放器'
+            )
+            .setURL(page.href)
     }
+    static buildButtons(player: MusicPlayerSnapshot) {
+        const key = player.playbackId.description
+        const button = (op: string, emoji: string, disabled = false) => {
+            return new ButtonBuilder()
+                .setCustomId(`music:${op}:${key}`)
+                .setEmoji(emoji)
+                .setDisabled(disabled)
+                .setStyle(
+                    op === 'pause' || op === 'resume'
+                        ? ButtonStyle.Primary
+                        : op === 'loop' && player.loop !== 'off'
+                          ? ButtonStyle.Success
+                          : ButtonStyle.Secondary
+                )
+        }
+        const main = new ActionRowBuilder<ButtonBuilder>().addComponents(
+            button('shuffle', emojis.shuffle, player.queue.length < 2),
+            button('history', emojis.backforward, !player.previousCount),
+            button(player.paused ? 'resume' : 'pause', player.paused ? emojis.play : emojis.pause),
+            button('skip', emojis.frontforward, !player.autoPlay && !player.queue.length),
+            button('loop', emojis.loop2)
+        )
+        const tools = new ActionRowBuilder<ButtonBuilder>().addComponents(
+            button('search', emojis.friend),
+            button('queue', emojis.queue),
+            button('lyrics', emojis.list),
+            button('volume', emojis.speaker)
+        )
+        const more = new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(
+            new StringSelectMenuBuilder()
+                .setCustomId('music:more:' + key)
+                .setPlaceholder('更多操作')
+                .addOptions([
+                    {
+                        emoji: emojis.update,
+                        label: player.autoPlay ? '關閉自動播放' : '開啟自動播放',
+                        value: player.autoPlay ? 'autoOff' : 'autoOn'
+                    },
+                    {
+                        label: player.stayConnected ? '關閉 24/7 常駐' : '開啟 24/7 常駐',
+                        description: '佇列播完後留在語音頻道，不會自動加歌',
+                        value: player.stayConnected ? 'stayOff' : 'stayOn'
+                    },
+                    { label: '推薦歌曲', value: 'related', emoji: emojis.add },
+                    { label: '儲存至播放清單', value: 'save', emoji: emojis.download },
+                    { label: '更換歌曲版本', value: 'source', emoji: emojis.swap },
+                    { label: '停止播放並清空佇列', value: 'stop', emoji: emojis.stop },
+                    { label: '中斷語音連線', value: 'disconnect', emoji: emojis.musicstop }
+                ])
+        )
+        const rows = [main, tools, more]
+        const link = MusicRenderer.dashboard(player.guildId)
+        if (link) rows.push(new ActionRowBuilder<ButtonBuilder>().addComponents(link))
+        return rows
+    }
+    static buildPlayerStatus(
+        player: MusicPlayerSnapshot,
+        client: PaperClient,
+        track: MusicTrack,
+        completed = false
+    ) {
+        const songDuration = track.duration || 0
+        const currentPosition = completed
+            ? songDuration
+            : Math.max(0, Math.min(player.position, songDuration))
+        const isLive = track.isStream || !songDuration
+        const getProgressDisplay = () =>
+            `\`${MusicUtils.millisToDuration(currentPosition)}\` - \`${MusicUtils.millisToDuration(songDuration)}\``
+        const getRepeatModeText = () =>
+            player.loop === 'off' ? '關閉' : player.loop === 'queue' ? '佇列' : '單曲'
+        const mirroredSourceName = track.playbackSource
+        const sourceLabels: Record<string, string> = {
+            soundcloud: 'SoundCloud',
+            youtubemusic: 'YouTube Music',
+            deezer: 'Deezer',
+            jiosaavn: 'JioSaavn',
+            qobuz: 'Qobuz',
+            gaana: 'Gaana',
+            vkmusic: 'VK Music',
+            yandexmusic: 'Yandex Music',
+            audiomack: 'Audiomack',
+            bandcamp: 'Bandcamp',
+            audius: 'Audius',
+            mixcloud: 'Mixcloud',
+            bilibili: 'Bilibili',
+            bluesky: 'Bluesky',
+            nicovideo: 'Niconico'
+        }
+        const normalizedMirroredSource = mirroredSourceName?.toLowerCase()
+        const mirroredSourceLabel =
+            normalizedMirroredSource && normalizedMirroredSource !== 'youtube'
+                ? sourceLabels[normalizedMirroredSource] ||
+                  mirroredSourceName!.charAt(0).toUpperCase() + mirroredSourceName!.slice(1)
+                : null
+        const progressBar = isLive
+            ? completed
+                ? '直播'
+                : '🔴 直播中'
+            : MusicUtils.generateProgressBar(currentPosition, songDuration, 15)
+        const voiceChannel = client.channels.cache.get(player.voiceChannelId) as
+            VoiceChannel | undefined
 
-    /**
-     * 生成音樂播放器嵌入訊息的完整 payload（embed + components）
-     */
-    static buildPlayerStatus(player: Player, client: PaperClient, track: Track, completed = false) {
-        if (!track?.title || !player) {
-            console.error('MusicRenderer: Missing required properties', {
-                track: !!track,
-                player: !!player
-            })
-            return {
-                embeds: [
-                    new EmbedBuilder()
-                        .setColor('Red')
-                        .setDescription(`${emojis.outage} | 無法獲取歌曲資訊`)
-                ]
+        const requester = client.users.cache.get(track.requesterId ?? '')
+        const state = completed ? '播放已結束' : player.paused ? '已暫停' : '正在播放'
+        const title = escapeMarkdown(track.title.slice(0, 200))
+        const link =
+            track.uri && /^https?:\/\//i.test(track.uri) && track.uri.length < 1500
+                ? `[${title}](<${track.uri}>)`
+                : title
+        const info = [
+            `**${link}**`,
+            [escapeMarkdown(track.author?.slice(0, 200) || '未知歌手'), mirroredSourceLabel]
+                .filter(Boolean)
+                .join('  ·  '),
+            '',
+            isLive ? progressBar : `${progressBar}\n${getProgressDisplay()}`
+        ]
+        if (!completed && player.queue[0]) {
+            info.push('', `下一首  ·  ${escapeMarkdown(player.queue[0].title.slice(0, 85))}`)
+        }
+        const container = new ContainerBuilder().setAccentColor(
+            completed
+                ? musicColors.completed
+                : player.paused
+                  ? musicColors.warning
+                  : musicColors.playing
+        )
+        const header = `-# ${state}  ·  ${escapeMarkdown(voiceChannel?.name ?? '語音頻道')}\n${info.join('\n')}`
+        if (
+            track.artworkUrl &&
+            /^https?:\/\//i.test(track.artworkUrl) &&
+            URL.canParse(track.artworkUrl)
+        ) {
+            container.addSectionComponents(
+                new SectionBuilder()
+                    .addTextDisplayComponents((t) => t.setContent(header))
+                    .setThumbnailAccessory(new ThumbnailBuilder().setURL(track.artworkUrl))
+            )
+        } else container.addTextDisplayComponents((t) => t.setContent(header))
+        if (!completed) {
+            container.addTextDisplayComponents((t) =>
+                t.setContent(
+                    `音量 \`${player.volume}%\`  循環 \`${getRepeatModeText()}\`  自動播放 \`${player.autoPlay ? '開啟' : '關閉'}\`  24/7 \`${player.stayConnected ? '開啟' : '關閉'}\``
+                )
+            )
+        }
+        container.addTextDisplayComponents((t) =>
+            t.setContent(
+                `-# ${escapeMarkdown(requester?.username ?? '未知用戶')} 點播` +
+                    (completed ? '' : `  ·  還有 ${player.queue.length} 首待播`)
+            )
+        )
+        if (!completed) {
+            container.addSeparatorComponents((s) => s)
+            for (const row of MusicRenderer.buildButtons(player)) {
+                container.addActionRowComponents(row.toJSON())
             }
         }
-
-        const songDuration = track.duration || 0
-        const currentPosition = completed ? songDuration : track.position
-        const isLive = track.isStream || !songDuration
-
-        const getProgressDisplay = () => {
-            if (isLive) return '🔴 直播中'
-            return `\`${MusicUtils.millisToDuration(currentPosition)}\` - \`${MusicUtils.millisToDuration(songDuration)}\``
-        }
-
-        const getRepeatModeText = () => {
-            if (player.loop === 'off') return emojis.xmark
-            return player.loop === 'queue' ? '整個佇列' : '單曲'
-        }
-
-        const barLength = track.sourceName === 'spotify' ? 21 : PROGRESS_BAR_LENGTH
-        const progressBar = isLive
-            ? `🔴 直播中`
-            : MusicUtils.generateProgressBar(currentPosition, songDuration, barLength)
-
-        const voiceChannel = client.channels.cache.get(player.voiceChannelId) as
-            | VoiceChannel
-            | undefined
-
         return {
-            embeds: [
-                new EmbedBuilder()
-                    .setColor(player.paused ? 'Orange' : 'Green')
-                    .setDescription(
-                        `${emojis.music} | [${track.title}](${track.uri}) - \` ${MusicUtils.millisToDuration(songDuration)} \``
-                    )
-                    .setAuthor({
-                        name: client.users.cache.get(track.requester)?.username ?? '未知用戶',
-                        iconURL:
-                            client.users.cache.get(track.requester)?.displayAvatarURL() ?? undefined
-                    })
-                    .addFields(
-                        {
-                            name: `${emojis.speaker}音量`,
-                            value: `\`${player.volume}%\``,
-                            inline: true
-                        },
-                        {
-                            name: `${emojis.loop1}重複播放`,
-                            value: getRepeatModeText(),
-                            inline: true
-                        },
-                        {
-                            name: `${emojis.update}自動播放`,
-                            value: player.autoPlay ? emojis.correct : emojis.xmark,
-                            inline: true
-                        },
-                        {
-                            name: `${emojis.clock}進度`,
-                            value: getProgressDisplay(),
-                            inline: true
-                        },
-                        {
-                            name: `${emojis.people}作者`,
-                            value: `\`${track.author || '無'}\``,
-                            inline: true
-                        },
-                        {
-                            name: `${emojis.playlist}播放清單`,
-                            value: `\`${player.queue.tracks.length + 1} 首歌曲\``,
-                            inline: true
-                        },
-                        {
-                            name: '進度條',
-                            value: progressBar
-                        }
-                    )
-                    .setImage(track.sourceName === 'youtube' ? track.thumbnail : null)
-                    .setThumbnail(track.sourceName === 'spotify' ? track.thumbnail : null)
-                    .setTimestamp()
-                    .setFooter({
-                        text: `在 ${voiceChannel?.name ?? '未知頻道'} 中播放`
-                    })
-            ],
-            components: completed ? [] : MusicRenderer.buildButtons(player)
+            flags: MessageFlags.IsComponentsV2 as const,
+            components: [container],
+            allowedMentions: { parse: [] }
         }
     }
 }
-
 export default MusicRenderer

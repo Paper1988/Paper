@@ -1,14 +1,8 @@
+import { paperEdit } from '@/Systems/UI/PaperMessage.js'
+import { giveawayPanel, feedback } from '@/Systems/GiveawayPanel.js'
 import type { PaperClient } from '@/Structures/classes/PaperClient.js'
 import Giveaway from '@/Structures/Schemas/Giveaway.js'
-import GiveawayStats from '@/Structures/Schemas/GiveawayStats.js'
-import {
-    ActionRowBuilder,
-    ButtonBuilder,
-    ButtonStyle,
-    EmbedBuilder,
-    ModalSubmitInteraction,
-    TextChannel
-} from 'discord.js'
+import { MessageFlags, ModalSubmitInteraction, TextChannel } from 'discord.js'
 
 interface RequirementOptions {
     requiredRoles?: string[]
@@ -17,186 +11,203 @@ interface RequirementOptions {
     minServerTime?: number
 }
 
+const MAX_DURATION_MINUTES = 525600
+
+function parseRequirements(input: string): RequirementOptions {
+    const options: RequirementOptions = {}
+
+    for (const line of input.split(/\r?\n/)) {
+        const match = line.trim().match(/^(role|blacklist|age|server)\s*:\s*(.+)$/i)
+        if (!line.trim()) continue
+        if (!match) throw new Error('每行請使用 role、blacklist、age 或 server 加上冒號與數值。')
+
+        const rawKey = match[1]!.toLowerCase()
+        const value = match[2]!.trim()
+
+        if (rawKey === 'role' || rawKey === 'blacklist') {
+            const ids = value
+                .split(/[\s,]+/)
+                .map((id) => id.replace(/^<@&(\d+)>$/, '$1'))
+                .filter(Boolean)
+
+            if (ids.some((id) => !/^\d{17,20}$/.test(id))) {
+                throw new Error('身分組請填寫 Discord 身分組 ID，或使用身分組提及格式。')
+            }
+
+            if (rawKey === 'role') options.requiredRoles = [...new Set(ids)]
+            else options.blacklistedRoles = [...new Set(ids)]
+            continue
+        }
+
+        const days = Number(value)
+        if (!Number.isInteger(days) || days < 0 || days > 36500) {
+            throw new Error(
+                (rawKey === 'age' ? '帳號年齡' : '伺服器停留時間') +
+                    '必須是 0 至 36500 的整數天數。'
+            )
+        }
+
+        if (rawKey === 'age') options.minAccountAge = days
+        else options.minServerTime = days
+    }
+
+    return options
+}
+
 export default {
     id: 'giveaway-modal',
     async execute(interaction: ModalSubmitInteraction, client: PaperClient) {
-        await interaction.message!.delete()
-        await interaction.deferReply()
-        const [_, channelId] = interaction.customId.split('/')
-        const channel = (await client.channels.fetch(channelId!)) as TextChannel
+        await interaction.deferReply({ flags: MessageFlags.Ephemeral })
 
-        if (!channel) {
-            return interaction.editReply({
-                content: '<:warning:1265562532857380936> | 找不到指定的頻道！'
-            })
-        }
-
-        const prize = interaction.fields.getTextInputValue('prize')
-        const duration = parseInt(interaction.fields.getTextInputValue('duration'))
-        const winners = parseInt(interaction.fields.getTextInputValue('winners'))
-        const description = interaction.fields.getTextInputValue('description')!
-        const requirements = interaction.fields.getTextInputValue('requirements')!
-
-        // 解析要求
-        const requirementOptions: RequirementOptions = {}
-        if (requirements) {
-            requirements.split(',').forEach((req) => {
-                const [key, value] = req.trim().split(':')
-                if (key && value) {
-                    switch (key.toLowerCase()) {
-                        case 'role':
-                            requirementOptions.requiredRoles = value.split(' ')
-                            break
-                        case 'blacklist':
-                            requirementOptions.blacklistedRoles = value.split(' ')
-                            break
-                        case 'age':
-                            requirementOptions.minAccountAge = parseInt(value)
-                            break
-                        case 'server':
-                            requirementOptions.minServerTime = parseInt(value)
-                            break
-                    }
-                }
-            })
-        }
-
-        if (isNaN(duration) || duration < 1) {
-            return interaction.editReply({
-                content: '<:warning:1265562532857380936> | 持續時間必須是有效的數字且大於0！'
-            })
-        }
-
-        if (isNaN(winners) || winners < 1) {
-            return interaction.editReply({
-                content: '<:warning:1265562532857380936> | 得獎人數必須是有效的數字且大於0！'
-            })
-        }
-
-        const giveawayEmbed = new EmbedBuilder()
-            .setColor('Gold')
-            .setTitle('<:tada:1265562251981750272> | 抽獎活動')
-            .setDescription(
-                `
-                <:gift:1265560472409735181> | 獎品：**${prize}**
-                <:people:1265561435220611196> | 參加人數：0
-                <:clock:1265560238137016372> | 結束時間：<t:${Math.floor((Date.now() + duration * 60000) / 1000)}:R>
-                <:richpresent:1265561713969987676> | 描述：${description ? `${description}` : '無'}
-            `
+        const channelId = interaction.customId.split('/')[1]
+        if (!channelId) {
+            return interaction.editReply(
+                paperEdit({ content: '無法辨識發布頻道，請重新建立抽獎。' }, 'warning')
             )
-            .addFields({
-                name: '<:warning:1265562532857380936> | 參加條件',
-                value:
-                    `> <:person:1265561455529562154> 需要身分組：${requirementOptions.requiredRoles?.length ? requirementOptions.requiredRoles.map((r) => `<@&${r}>`).join(', ') : '無'}\n` +
-                    `> <:person:1265561455529562154> 黑名單身分組：${requirementOptions.blacklistedRoles?.length ? requirementOptions.blacklistedRoles.map((r) => `<@&${r}>`).join(', ') : '無'}\n` +
-                    `> <:calendar:1265560204414816287> 最小帳號年齡：${requirementOptions.minAccountAge ? `${requirementOptions.minAccountAge} 天` : '無'}\n` +
-                    `> <:calendar:1265560204414816287> 最小伺服器時間：${requirementOptions.minServerTime ? `${requirementOptions.minServerTime} 天` : '無'}`
-            })
-            .setAuthor({
-                name: `主持人：${interaction.user.tag}`,
-                iconURL: interaction.user.displayAvatarURL()
-            })
-            .setFooter({
-                text: `得獎人數：${winners} 位`,
-                iconURL: interaction.guild!.iconURL()!
-            })
-            .setTimestamp()
+        }
 
-        const buttons = new ActionRowBuilder<ButtonBuilder>().addComponents(
-            new ButtonBuilder()
-                .setCustomId('giveaway-join')
-                .setLabel('參加抽獎')
-                .setEmoji('<:wave:1320296301862191104>')
-                .setStyle(ButtonStyle.Primary),
-            new ButtonBuilder()
-                .setCustomId(`giveaway-reroll/${interaction.user.id}`)
-                .setLabel('重新抽獎')
-                .setEmoji('🎲')
-                .setStyle(ButtonStyle.Secondary)
-                .setDisabled(true)
-        )
+        const channel = await client.channels.fetch(channelId)
+        if (
+            !interaction.memberPermissions?.has('ManageGuild') ||
+            !(channel instanceof TextChannel) ||
+            channel.guildId !== interaction.guildId ||
+            !channel.permissionsFor(interaction.user.id)?.has(['ViewChannel', 'SendMessages']) ||
+            !channel.guild.members.me ||
+            !channel
+                .permissionsFor(channel.guild.members.me)
+                ?.has(['ViewChannel', 'SendMessages', 'ReadMessageHistory'])
+        ) {
+            return interaction.editReply(
+                paperEdit({ content: '找不到指定的文字頻道，請重新建立抽獎。' }, 'warning')
+            )
+        }
 
+        const prize = interaction.fields.getTextInputValue('prize').trim()
+        const duration = Number(interaction.fields.getTextInputValue('duration').trim())
+        const winners = Number(interaction.fields.getTextInputValue('winners').trim())
+        const description = interaction.fields.getTextInputValue('description').trim()
+        const requirements = interaction.fields.getTextInputValue('requirements').trim()
+
+        if (!prize) {
+            return interaction.editReply(paperEdit({ content: '請填寫獎品名稱。' }, 'warning'))
+        }
+
+        if (!Number.isInteger(duration) || duration < 1 || duration > MAX_DURATION_MINUTES) {
+            return interaction.editReply(
+                paperEdit(
+                    {
+                        content: '活動時間必須是 1 至 525600 分鐘之間的整數（最多一年）。'
+                    },
+                    'warning'
+                )
+            )
+        }
+
+        if (!Number.isInteger(winners) || winners < 1 || winners > 100) {
+            return interaction.editReply(
+                paperEdit({ content: '得獎人數必須是 1 至 100 之間的整數。' }, 'warning')
+            )
+        }
+
+        let requirementOptions: RequirementOptions
         try {
-            const message = await channel.send({
-                embeds: [giveawayEmbed],
-                components: [buttons]
-            })
+            requirementOptions = parseRequirements(requirements)
+            const { requiredRoles = [], blacklistedRoles = [] } = requirementOptions
+            const roles = [...requiredRoles, ...blacklistedRoles]
+            if (
+                requiredRoles.length > 10 ||
+                blacklistedRoles.length > 10 ||
+                new Set(roles).size !== roles.length ||
+                roles.some((id) => !channel.guild.roles.cache.has(id) || id === channel.guildId)
+            ) {
+                throw new Error('請使用此伺服器的身分組，每類最多 10 個，限定與排除不得重疊。')
+            }
+        } catch (error) {
+            return interaction.editReply(
+                paperEdit(
+                    {
+                        content:
+                            error instanceof Error
+                                ? error.message
+                                : '參加條件格式不正確，請檢查後重試。'
+                    },
+                    'warning'
+                )
+            )
+        }
 
-            // 創建抽獎資料
+        const startAt = new Date()
+        const endAt = new Date(startAt.getTime() + duration * 60_000)
+        let messageId: string | undefined
+        let giveawaySaved = false
+        try {
+            const message = await channel.send(
+                giveawayPanel(
+                    interaction.user,
+                    prize,
+                    description,
+                    winners,
+                    endAt,
+                    requirementOptions
+                )
+            )
+            messageId = message.id
+
             const giveawayData = {
                 messageId: message.id,
-                channelId: channel.id,
                 guildId: channel.guild.id,
-                startAt: Date.now(),
-                endAt: Date.now() + duration * 60000,
-                ended: false,
+                channelId: channel.id,
+                startAt: startAt.getTime(),
+                endAt: endAt.getTime(),
                 winnerCount: winners,
                 prize,
                 hostedBy: interaction.user.id,
-                participants: [],
+                participants: [] as string[],
+                winners: [] as string[],
                 description,
-                winners: [],
                 ...requirementOptions
             }
-
-            // 儲存到資料庫
             await client.giveawaysManager.saveGiveaway(message.id, giveawayData)
+            giveawaySaved = true
 
-            // 設定結束計時器
-            setTimeout(() => {
-                client.giveawaysManager.end(message.id).catch(console.error)
-            }, duration * 60000)
-
-            // 更新統計資料
-            let stats = await GiveawayStats.findOne({ guildId: interaction.guildId })
-            if (!stats) {
-                stats = new GiveawayStats({
-                    guildId: interaction.guildId,
-                    totalGiveaways: 0,
-                    activeGiveaways: 0,
-                    totalPrizes: 0,
-                    totalParticipants: 0,
-                    totalWinners: 0
-                })
-            }
-
-            stats.totalGiveaways++
-            stats.activeGiveaways++
-            stats.totalPrizes++
-
-            // 更新最活躍主持人
-            if (!stats.mostActiveHoster || !stats.mostActiveHoster.userId) {
-                stats.mostActiveHoster = {
-                    userId: interaction.user.id,
-                    count: 1
-                }
-            } else if (stats.mostActiveHoster.userId === interaction.user.id) {
-                stats.mostActiveHoster.count!++
-            } else {
-                const currentCount = stats.mostActiveHoster.count
-                const userHostCount = await Giveaway.countDocuments({
-                    guildId: interaction.guildId,
-                    hostedBy: interaction.user.id
-                })
-
-                if (userHostCount + 1 > currentCount!) {
-                    stats.mostActiveHoster = {
-                        userId: interaction.user.id,
-                        count: userHostCount + 1
-                    }
-                }
-            }
-
-            await stats.save()
-
-            await interaction.editReply({
-                content: `<:correct:1265560254708711467> | 抽獎活動已在 ${channel} 創建成功！`
-            })
+            return interaction.editReply(
+                feedback(
+                    '已發布抽獎',
+                    prize + ' · <#' + channel.id + '>\n[前往活動](' + message.url + ')'
+                )
+            )
         } catch (error) {
-            console.error('創建抽獎時發生錯誤:', error)
-            await interaction.editReply({
-                content: '<:warning:1265562532857380936> | 創建抽獎時發生錯誤！'
-            })
+            console.error('建立抽獎失敗：', error)
+
+            if (messageId && !giveawaySaved) {
+                const persisted = await Giveaway.exists({ messageId }).catch(() => null)
+                if (persisted) {
+                    client.giveawaysManager.scheduleEnd(messageId, endAt.getTime() - Date.now())
+                } else {
+                    await channel.messages.delete(messageId).catch(() => null)
+                }
+            }
+
+            if (giveawaySaved) {
+                return interaction.editReply(
+                    paperEdit(
+                        {
+                            content: '抽獎已發布，但確認訊息發送失敗。活動仍可正常參加。'
+                        },
+                        'error'
+                    )
+                )
+            }
+
+            return interaction.editReply(
+                paperEdit(
+                    {
+                        content:
+                            '建立抽獎時發生錯誤，請稍後再試。如果活動訊息已出現，請先查看進行中的活動清單。'
+                    },
+                    'error'
+                )
+            )
         }
     }
 }

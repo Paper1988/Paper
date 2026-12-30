@@ -1,5 +1,7 @@
+import { paperEdit, paperMessage } from '@/Systems/UI/PaperMessage.js'
 import emojis from '@/libs/emoji/emoji.js'
-import { deleteMessageAfter } from '@/Systems/Music.js'
+import { sendModeratorLog } from '@/Systems/ModeratorLog.js'
+import { deleteMessageAfter } from '@/libs/utils/messageUtils.js'
 import type { CommandType } from '@/typings/command.js'
 import {
     ChatInputCommandInteraction,
@@ -67,40 +69,66 @@ export default {
 
         if (!target) {
             return interaction
-                .editReply({
-                    embeds: [errorsEmbed.setDescription('所選成員很可能已經離開伺服器了')]
-                })
+                .editReply(
+                    paperEdit(
+                        {
+                            embeds: [errorsEmbed.setDescription('所選成員很可能已經離開伺服器了')]
+                        },
+                        'error'
+                    )
+                )
                 .then(deleteMessageAfter)
         }
 
         if (!target.kickable) errorsArray.push('我的權限不夠大!')
 
-        if (member.roles.highest.position < target.roles.highest.position) {
+        if (
+            interaction.guild?.ownerId !== interaction.user.id &&
+            member.roles.highest.position <= target.roles.highest.position
+        ) {
             errorsArray.push('所選成員的權限比你高!')
         }
 
         if (errorsArray.length) {
             return interaction
-                .editReply({
-                    embeds: [errorsEmbed.setDescription(errorsArray.join('\n'))]
-                })
+                .editReply(
+                    paperEdit(
+                        {
+                            embeds: [errorsEmbed.setDescription(errorsArray.join('\n'))]
+                        },
+                        'error'
+                    )
+                )
                 .then(deleteMessageAfter)
         }
 
+        // A failed DM must not prevent the moderation action.
+        await target.send(paperMessage({ embeds: [dmEmbed] }, 'info')).catch(() => null)
+
         try {
-            await target.send({ embeds: [dmEmbed] })
-        } catch {
-            return
-        }
-        await target.kick(reason).catch((err) => {
-            interaction
-                .editReply({
-                    embeds: [
-                        errorsEmbed.setDescription(`${emojis.outage} | 發生未知錯誤，請協助回報!`)
-                    ]
-                })
+            await target.kick(reason)
+        } catch (error) {
+            console.error('[Kick Command] Failed to kick member:', error)
+            return interaction
+                .editReply(
+                    paperEdit(
+                        {
+                            embeds: [
+                                errorsEmbed.setDescription(
+                                    `${emojis.outage} | 踢出失敗，請確認 Paper 的權限與身分組階級。`
+                                )
+                            ]
+                        },
+                        'error'
+                    )
+                )
                 .then(deleteMessageAfter)
-            return console.log('錯誤發生 - 在 kick.js\n', err)
+        }
+
+        await sendModeratorLog(interaction, {
+            action: '踢出成員',
+            target: `${target.user.tag} (${target.id})`,
+            reason
         })
 
         const successEmbed = new EmbedBuilder()
@@ -109,6 +137,6 @@ export default {
                 [`被踢出成員: ${target}`, `操作者: ${member}`, `\n原因: ${reason}`].join('\n')
             )
 
-        return interaction.editReply({ embeds: [successEmbed] })
+        return interaction.editReply(paperEdit({ embeds: [successEmbed] }, 'success'))
     }
 } as CommandType

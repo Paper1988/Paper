@@ -1,50 +1,29 @@
+import { paperEdit } from '@/Systems/UI/PaperMessage.js'
+import { actorFor } from '@/Systems/GiveawayPermissions.js'
 import type { PaperClient } from '@/Structures/classes/PaperClient.js'
-import Giveaway from '@/Structures/Schemas/Giveaway.js'
-import { MessageFlags, ModalSubmitInteraction, PermissionsBitField } from 'discord.js'
-
+import { MessageFlags, type ModalSubmitInteraction } from 'discord.js'
 export default {
     id: 'end-giveaway-modal',
-    async execute(interaction: ModalSubmitInteraction, client: PaperClient) {
-        const giveawayId = interaction.fields.getTextInputValue('giveawayId')
-
-        const giveaway = await Giveaway.findOne({
-            messageId: giveawayId,
-            guildId: interaction.guildId,
-            ended: false
-        })
-
-        if (!giveaway) {
-            return interaction.reply({
-                content: '<:warning:1265562532857380936> | 找不到這個抽獎活動！',
-                flags: MessageFlags.Ephemeral
-            })
+    async execute(i: ModalSubmitInteraction, client: PaperClient) {
+        await i.deferReply({ flags: MessageFlags.Ephemeral })
+        if (!i.inCachedGuild()) {
+            return i.editReply(paperEdit({ content: '請於伺服器內操作。' }, 'warning'))
         }
-
-        // 檢查是否為抽獎主持人
-        if (
-            giveaway.hostedBy !== interaction.user.id &&
-            !interaction.memberPermissions!.has(PermissionsBitField.Flags.ManageGuild)
-        ) {
-            return interaction.reply({
-                content: '<:warning:1265562532857380936> | 只有抽獎主持人或管理員可以結束抽獎！',
-                flags: MessageFlags.Ephemeral
-            })
-        }
-
         try {
-            // 使用 giveawaysManager 結束抽獎
-            await client.giveawaysManager.end(giveawayId)
-
-            return interaction.reply({
-                content: '<:correct:1265560254708711467> | 抽獎活動已成功結束！',
-                flags: MessageFlags.Ephemeral
-            })
+            const winners = await client.giveawaysManager.end(
+                i.fields.getTextInputValue('giveawayId').trim(),
+                actorFor(i.member, i.guildId)
+            )
+            return i.editReply(
+                winners
+                    ? '已完成操作，結果已同步到抽獎訊息。'
+                    : '請確認活動狀態、參加人數及主持人或管理伺服器權限。'
+            )
         } catch (error) {
-            console.error('結束抽獎時發生錯誤:', error)
-            return interaction.reply({
-                content: '<:warning:1265562532857380936> | 結束抽獎時發生錯誤！',
-                flags: MessageFlags.Ephemeral
-            })
+            console.error(error)
+            return i.editReply(
+                paperEdit({ content: '暫時無法確認結果，請先查看活動訊息。' }, 'warning')
+            )
         }
     }
 }

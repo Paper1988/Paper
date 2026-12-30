@@ -1,7 +1,7 @@
 import type { PaperClient } from '@/Structures/classes/PaperClient.js'
 import { loadFiles } from '@/Structures/Functions/fileLoader.js'
 import type { EventExecute, EventType } from '@/typings/event.js'
-import { Collection } from 'discord.js'
+import { Collection, Events } from 'discord.js'
 import path from 'node:path'
 
 function validateEvent(event: any): event is EventType {
@@ -27,6 +27,13 @@ export async function loadEvents(client: PaperClient): Promise<void> {
                 throw new Error('Invalid event structure')
             }
 
+            // A parallel API probe must not answer interactions handled by the active bot.
+            if (
+                process.env.PAPER_API_PROBE === 'true' &&
+                importedEvent.name !== Events.ClientReady
+            ) {
+                continue
+            }
             const event = importedEvent
             const execute = (...args: any[]) => event.execute(client, ...args)
             const target = event.rest ? client.rest : client

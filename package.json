@@ -1,6 +1,6 @@
 {
     "name": "paper",
-    "version": "2.5.0",
+    "version": "3.0.0-rc.2",
     "description": "Discord bot, Paper📄, is a multipurpose bot with music, moderation, fun, and utility features.",
     "scripts": {
         "format": "prettier --write .",
@@ -9,7 +9,9 @@
         "build:watch": "tsc && (concurrently \"tsc -w\" \"tsc-alias -w\")",
         "start": "node dist/index.js",
         "dev": "tsx watch src/index.ts",
-        "lint:fix": "eslint ./src --ext .ts --fix",
+        "lint": "eslint src",
+        "check:messages": "node scripts/check-message-style.mjs",
+        "lint:fix": "eslint src --fix",
         "test": "pnpm build && mocha dist/__test__/**/*.test.js --timeout 10000",
         "test:redis": "pnpm build && mocha dist/__test__/redis.test.js --timeout 10000"
     },
@@ -25,6 +27,7 @@
     "dependencies": {
         "@discordjs/voice": "^0.19.2",
         "@fastify/cors": "^11.3.0",
+        "@fastify/rate-limit": "^10.3.0",
         "@iamtraction/google-translate": "^2.0.1",
         "@noble/ciphers": "^2.2.0",
         "@sentry/integrations": "^7.114.0",
@@ -46,23 +49,22 @@
         "dotenv": "^17.4.2",
         "eslint": "^10.8.0",
         "fastify": "^5.10.0",
-        "genius-lyrics": "^4.4.7",
-        "glob": "^13.0.6",
+        "genius-lyrics-axios": "^4.4.6",
+        "glob": "^14.0.9",
         "husky": "^9.1.7",
         "i18n": "^0.15.3",
         "ioredis": "^5.11.1",
         "jsonwebtoken": "^9.0.3",
+        "lavalink-client": "2.11.2",
         "mal-scraper": "^2.13.2",
         "mediaplex": "^1.0.0",
         "mocha": "^11.7.6",
         "mongodb": "^7.5.0",
         "mongoose": "^9.8.1",
-        "moonlink.js": "^5.2.0",
         "ms": "^2.1.3",
         "node-cron": "^4.6.0",
         "os-utils": "^0.0.14",
         "pidusage": "^4.0.1",
-        "random-gif-api": "^1.2.0",
         "uuid": "^13.0.2"
     },
     "devDependencies": {

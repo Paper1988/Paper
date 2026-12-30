@@ -1,11 +1,21 @@
+import {
+    showLoading,
+    deferMusic,
+    issue,
+    problems,
+    fromFailure,
+    sendMusicError
+} from '@/Systems/Music/MusicFeedback.js'
+import { authorizeMusic } from '@/Systems/Music/MusicPermissions.js'
 import type { PaperClient } from '@/Structures/classes/PaperClient.js'
-import { deleteMessageAfter, validateVoiceChannel } from '@/Systems/Music.js'
-import emojis from '@/libs/emoji/emoji.js'
+import { MusicController } from '@/Systems/Music/MusicController.js'
+import { MusicRepository } from '@/Systems/Music/MusicRepository.js'
+import type { MusicManager } from '@/Systems/Music/MusicManager.js'
+import type { MusicPlayerSnapshot } from '@/Systems/Music/types.js'
 import { Logger } from '@/libs/utils/logger.js'
 import { cacheDel, cacheGetJson } from '@/libs/utils/redis.js'
 import type { SubCommandType } from '@/typings/command.js'
-import { ChatInputCommandInteraction, EmbedBuilder, GuildMember } from 'discord.js'
-import { Player, SearchResult } from 'moonlink.js'
+import { ChatInputCommandInteraction, GuildMember } from 'discord.js'
 
 interface CachedTrack {
     title: string
@@ -22,66 +32,82 @@ export default {
     async execute(interaction: ChatInputCommandInteraction, client: PaperClient) {
         const { options, channel, guild } = interaction
         const member = interaction.member! as GuildMember
-        const VoiceChannel = member.voice.channel
+        const voiceChannel = member.voice.channel
 
         const skip = options.getBoolean('skip', false)
         const search = options.getString('search')!
 
-        await interaction.reply({
-            content: `${emojis.discord_loading} | 處理請求中...`
-        })
-
-        if (!(await validateVoiceChannel(interaction, client, VoiceChannel))) return
+        await deferMusic(interaction)
+        if (!(await MusicController.validateVoiceChannel(interaction, client, voiceChannel))) return
 
         try {
-            const player = await getOrCreatePlayer(client, guild!.id, VoiceChannel!.id, channel!.id)
+            const music = client.musicManager
+            if (!music) return sendMusicError(interaction, problems.unavailable)
 
+            await showLoading(interaction, '正在搜尋歌曲…')
             const actualSearchValue = await resolveSearchQuery(interaction, search)
             if (!actualSearchValue) return
 
-            const result = (await client.moonlink!.search({
+            const result = await music.search({
                 query: actualSearchValue,
-                requester: interaction.user.id
-            })) as SearchResult
+                requesterId: interaction.user.id
+            })
 
             if (!(await validateSearchResult(interaction, result))) return
 
-            addTracksToQueue(player, result)
-            await handlePlayback(player, skip)
+            const settings = await MusicRepository.fetchGuildSettings(guild!.id)
+            const added = await client.musicSessions.runExclusive(guild!.id, async () => {
+                const checkVoice = () =>
+                    authorizeMusic(interaction, client, 'enqueue', voiceChannel!.id)
+                if (!(await checkVoice())) return
+                const player = await music.getOrCreatePlayer({
+                    guildId: guild!.id,
+                    voiceChannelId: voiceChannel!.id,
+                    textChannelId: channel!.id,
+                    volume: settings.volume,
+                    loop: settings.repeatMode,
+                    stayConnected: settings.stayConnected,
+                    autoPlay: settings.autoplay
+                })
+                const checkPlayback = () =>
+                    authorizeMusic(
+                        interaction,
+                        client,
+                        skip && player.currentTrack ? 'track' : 'enqueue',
+                        voiceChannel!.id
+                    )
+                const before = await checkPlayback()
+                if (!before) return
+                if (before.player?.playbackId !== player.playbackId) {
+                    await sendMusicError(interaction, problems.stale)
+                    return
+                }
+                await addTracksToQueue(music, guild!.id, result)
+                const after = await checkPlayback()
+                if (!after) return
+                const latest = after.player
+                if (latest && latest.playbackId === player.playbackId) {
+                    await handlePlayback(music, latest, skip && !!player.currentTrack)
+                }
 
+                return true
+            })
+            if (!added) return
             await interaction.deleteReply().catch(() => {})
 
             if (search.startsWith('tk_')) {
-                await cacheDel(`music:track:${interaction.user.id}:${search}`)
+                await cacheDel(`music:track:${interaction.user.id}:${search}`).catch((error) =>
+                    Logger.error('清除搜尋快取失敗', error)
+                )
             }
         } catch (error) {
-            handlePlaybackError(interaction, error)
+            await sendMusicError(
+                interaction,
+                fromFailure(error, issue('播放失敗，請稍後再試。', 'service'))
+            )
         }
     }
 } as SubCommandType
-
-/**
- * 取得或建立音樂播放器
- */
-async function getOrCreatePlayer(
-    client: PaperClient,
-    guildId: string,
-    voiceChannelId: string,
-    textChannelId: string
-): Promise<Player> {
-    let player = client.moonlink!.players.get(guildId) as Player
-    if (!player) {
-        player = client.moonlink!.players.create({
-            guildId,
-            voiceChannelId,
-            textChannelId
-        })
-    }
-    if (!player.connected) {
-        await player.connect({ selfDeaf: true })
-    }
-    return player
-}
 
 /**
  * 解析使用者的搜尋字串 (處理 Token 以及 YouTube 阻擋)
@@ -99,18 +125,7 @@ async function resolveSearchQuery(
         })
 
         if (!trackInfo) {
-            await interaction
-                .editReply({
-                    content: '',
-                    embeds: [
-                        new EmbedBuilder()
-                            .setColor('Red')
-                            .setDescription(
-                                `${emojis.warning} | 此搜尋結果已過期，請重新搜尋歌曲。`
-                            )
-                    ]
-                })
-                .then(deleteMessageAfter)
+            await sendMusicError(interaction, issue('搜尋結果已過期，請重新搜尋歌曲。', 'expired'))
             return null
         }
         return trackInfo.uri
@@ -120,19 +135,10 @@ async function resolveSearchQuery(
     const isYouTube = cleanUrl.includes('youtube.com') || cleanUrl.includes('youtu.be')
 
     if (isYouTube) {
-        await interaction
-            .editReply({
-                content: '',
-                embeds: [
-                    new EmbedBuilder()
-                        .setColor('Red')
-                        .setTitle('拒絕請求')
-                        .setDescription(
-                            `${emojis.warning} | Discord禁止機器人播放來自Youtube的連結！請使用搜尋功能來播放歌曲。`
-                        )
-                ]
-            })
-            .then(deleteMessageAfter)
+        await sendMusicError(
+            interaction,
+            issue('不支援直接播放 YouTube 連結，請改用歌名搜尋。', 'invalid')
+        )
         return null
     }
 
@@ -144,20 +150,16 @@ async function resolveSearchQuery(
  */
 async function validateSearchResult(
     interaction: ChatInputCommandInteraction,
-    result: SearchResult
+    result: Awaited<ReturnType<MusicManager['search']>>
 ): Promise<boolean> {
-    if (result.isEmpty || result.loadType === 'empty') {
-        await interaction
-            .editReply({ content: `${emojis.warning} | 找不到相關的歌曲` })
-            .then(deleteMessageAfter)
+    if (result.loadType === 'error' || result.error) {
+        Logger.error('搜尋發生錯誤:', result.error?.message ?? 'Unknown error')
+        await sendMusicError(interaction, problems.unavailable)
         return false
     }
 
-    if (result.isError || result.loadType === 'error') {
-        Logger.error('搜尋發生錯誤:', result.exception?.message ?? 'Unknown error')
-        await interaction
-            .editReply({ content: `${emojis.outage} | 發生未知錯誤，請稍後再試!` })
-            .then(deleteMessageAfter)
+    if (result.loadType === 'empty' || result.tracks.length === 0) {
+        await sendMusicError(interaction, problems.noResults)
         return false
     }
 
@@ -167,43 +169,29 @@ async function validateSearchResult(
 /**
  * 將歌曲加入播放清單
  */
-function addTracksToQueue(player: Player, result: SearchResult): void {
-    if (result.isPlaylist || result.loadType === 'playlist') {
-        player.queue.add(result.tracks)
-    } else {
-        const track = result.tracks[0]
-        if (track) player.queue.add(track)
-    }
+async function addTracksToQueue(
+    music: MusicManager,
+    guildId: string,
+    result: Awaited<ReturnType<MusicManager['search']>>
+): Promise<void> {
+    const tracks = result.loadType === 'playlist' ? result.tracks : result.tracks.slice(0, 1)
+
+    if (tracks.length > 0) await music.enqueue(guildId, tracks)
 }
 
 /**
  * 處理播放與跳過邏輯
  */
-async function handlePlayback(player: Player, skip: boolean | null): Promise<void> {
-    if (skip && player.current) {
-        await player.skip()
+async function handlePlayback(
+    music: MusicManager,
+    player: MusicPlayerSnapshot,
+    skip: boolean | null
+): Promise<void> {
+    if (skip && player.currentTrack) {
+        await music.skip(player.guildId)
     } else if (!player.playing && !player.paused) {
-        await player.play()
+        await music.play(player.guildId)
     }
-}
-
-/**
- * 處理播放失敗的錯誤
- */
-async function handlePlaybackError(interaction: ChatInputCommandInteraction, error: unknown) {
-    Logger.error('播放歌曲時發生錯誤:', error)
-    const embed = new EmbedBuilder().setColor('Red').setTitle('發生錯誤').setTimestamp()
-
-    await interaction
-        .editReply({
-            content: '',
-            embeds: [
-                embed.setDescription(
-                    `${emojis.outage} | 播放歌曲時發生錯誤: ${error instanceof Error ? error.message : '未知錯誤'}`
-                )
-            ]
-        })
-        .then(deleteMessageAfter)
 }
 
 function sanitizeSpotifyUrl(url: string): string {

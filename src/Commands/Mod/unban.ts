@@ -1,3 +1,4 @@
+import { paperMessage } from '@/Systems/UI/PaperMessage.js'
 import type { CommandType } from '@/typings/command.js'
 import {
     ActionRowBuilder,
@@ -33,10 +34,15 @@ export default {
             })
 
         if (fetchBan.size === 0) {
-            return await interaction.reply({
-                embeds: [noBanEmbed],
-                flags: MessageFlags.Ephemeral
-            })
+            return await interaction.reply(
+                paperMessage(
+                    {
+                        embeds: [noBanEmbed],
+                        flags: MessageFlags.Ephemeral
+                    },
+                    'warning'
+                )
+            )
         }
 
         const memberList: any[] = []
@@ -61,10 +67,15 @@ export default {
                 .setMaxValues(1)
         ])
 
-        await interaction.reply({
-            embeds: [choicesEmbed],
-            components: [selectMenu],
-            flags: MessageFlags.Ephemeral
-        })
+        await interaction.reply(
+            paperMessage(
+                {
+                    embeds: [choicesEmbed],
+                    components: [selectMenu],
+                    flags: MessageFlags.Ephemeral
+                },
+                'confirmation'
+            )
+        )
     }
 } as CommandType

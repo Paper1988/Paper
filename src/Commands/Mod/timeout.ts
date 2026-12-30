@@ -1,4 +1,6 @@
-import { deleteMessageAfter } from '@/Systems/Music.js'
+import { paperEdit } from '@/Systems/UI/PaperMessage.js'
+import { deleteMessageAfter } from '@/libs/utils/messageUtils.js'
+import { sendModeratorLog } from '@/Systems/ModeratorLog.js'
 import type { CommandType } from '@/typings/command.js'
 import {
     ChatInputCommandInteraction,
@@ -67,9 +69,14 @@ export default {
 
         if (!user) {
             return await interaction
-                .editReply({
-                    embeds: [errorsEmbed.setDescription('該名成員很可能已經離開伺服器了')]
-                })
+                .editReply(
+                    paperEdit(
+                        {
+                            embeds: [errorsEmbed.setDescription('該名成員很可能已經離開伺服器了')]
+                        },
+                        'error'
+                    )
+                )
                 .then(deleteMessageAfter)
         }
 
@@ -83,20 +90,44 @@ export default {
             errorsArray.push('所選的目標成員無法由機器人管理(我的權限不夠大!)')
         }
 
-        if (member.roles.highest.position < user.roles.highest.position) {
+        if (member.roles.highest.position <= user.roles.highest.position) {
             errorsArray.push('所選的目標成員權限比你高!')
         }
 
         if (errorsArray.length) {
-            return interaction.editReply({
-                embeds: [errorsEmbed.setDescription(errorsArray.join('\n'))]
-            })
+            return interaction.editReply(
+                paperEdit(
+                    {
+                        embeds: [errorsEmbed.setDescription(errorsArray.join('\n'))]
+                    },
+                    'error'
+                )
+            )
         }
 
-        await user.timeout(durationMs, reason).catch(async () => {
-            return await interaction.editReply({
-                embeds: [errorsEmbed.setDescription('時間不能小於0!')]
-            })
+        try {
+            await user.timeout(durationMs, reason)
+        } catch (error) {
+            console.error('[Timeout Command] Failed to timeout member:', error)
+            return interaction.editReply(
+                paperEdit(
+                    {
+                        embeds: [
+                            errorsEmbed.setDescription(
+                                '禁言失敗，請確認 Paper 的權限與身分組階級。'
+                            )
+                        ]
+                    },
+                    'error'
+                )
+            )
+        }
+
+        await sendModeratorLog(interaction, {
+            action: '禁言成員',
+            target: `${user.user.tag} (${user.id})`,
+            reason,
+            details: [`時長：${ms(durationMs, { long: true })}`]
         })
 
         const successEmbed = new EmbedBuilder()
@@ -111,6 +142,6 @@ export default {
                 ].join('\n')
             )
 
-        await interaction.editReply({ embeds: [successEmbed] })
+        await interaction.editReply(paperEdit({ embeds: [successEmbed] }, 'success'))
     }
 } as CommandType

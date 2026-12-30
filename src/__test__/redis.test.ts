@@ -1,6 +1,7 @@
 import { expect } from 'chai'
 import dotenv from 'dotenv'
 import fs from 'fs'
+import { createServer } from 'node:net'
 import IORedis from 'ioredis'
 import { after, before, describe, it } from 'mocha'
 
@@ -35,7 +36,8 @@ describe('Redis Cache Tests', function () {
         if (process.env.REDIS_URL) {
             const client = new IORedis(process.env.REDIS_URL, {
                 maxRetriesPerRequest: 1,
-                connectTimeout: 5000
+                connectTimeout: 2000,
+                retryStrategy: () => null
             })
             try {
                 await client.ping()
@@ -43,7 +45,7 @@ describe('Redis Cache Tests', function () {
             } catch {
                 usingRealRedis = false
             } finally {
-                await client.quit().catch(() => {})
+                client.disconnect()
             }
         }
 
@@ -72,7 +74,7 @@ describe('Redis Cache Tests', function () {
 
         it('應該能正確處理不存在的 key', async function () {
             const result = await cacheGetJson('non:existent:key')
-            expect(result).to.be.null
+            expect(result).to.equal(null)
         })
 
         it('應該能刪除數據', async function () {
@@ -81,12 +83,12 @@ describe('Redis Cache Tests', function () {
             await cacheSetJsonWithTTL(key, { test: 'delete' }, 60)
 
             let result = await cacheGetJson(key)
-            expect(result).to.not.be.null
+            expect(result).to.not.equal(null)
 
             await cacheDel(key)
 
             result = await cacheGetJson(key)
-            expect(result).to.be.null
+            expect(result).to.equal(null)
         })
     })
 
@@ -150,7 +152,7 @@ describe('Redis Cache Tests', function () {
             const cached = await cacheGetJson<{ miss: true } | { Reason?: string }>(key)
 
             expect(cached).to.deep.equal(missEntry)
-            expect(cached && 'miss' in cached).to.be.true
+            expect(cached && 'miss' in cached).to.equal(true)
         })
 
         it('應該能快取 blacklist 命中資料', async function () {
@@ -162,7 +164,7 @@ describe('Redis Cache Tests', function () {
             const cached = await cacheGetJson<{ Reason?: string; Time?: number }>(key)
 
             expect(cached).to.deep.equal(entry)
-            expect(cached && 'miss' in cached).to.be.false
+            expect(cached && 'miss' in cached).to.equal(false)
         })
 
         it('應該能快取 music track 資料', async function () {
@@ -180,7 +182,7 @@ describe('Redis Cache Tests', function () {
 
             await cacheDel(key)
             cached = await cacheGetJson<typeof track>(key)
-            expect(cached).to.be.null
+            expect(cached).to.equal(null)
         })
     })
 
@@ -191,12 +193,12 @@ describe('Redis Cache Tests', function () {
             await cacheSetJsonWithTTL(key, { test: 'ttl' }, 1)
 
             let result = await cacheGetJson(key)
-            expect(result).to.not.be.null
+            expect(result).to.not.equal(null)
 
             await new Promise((resolve) => setTimeout(resolve, 1500))
 
             result = await cacheGetJson(key)
-            expect(result).to.be.null
+            expect(result).to.equal(null)
         })
     })
 
@@ -208,7 +210,7 @@ describe('Redis Cache Tests', function () {
 
             const result = await cacheGetJson(key)
 
-            expect(result).to.be.null
+            expect(result).to.equal(null)
         })
     })
 
@@ -248,5 +250,32 @@ describe('Redis Cache Tests', function () {
                 expect(actual).to.deep.equal(expected, `Failed for key: ${key}`)
             })
         })
+    })
+})
+
+describe('Redis offline fallback', function () {
+    it('retries the first cache operation in memory when the configured server is unavailable', async function () {
+        const server = createServer()
+        await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+        const address = server.address()
+        if (!address || typeof address === 'string') throw new Error('Missing test port')
+        await new Promise<void>((resolve, reject) =>
+            server.close((error) => (error ? reject(error) : resolve()))
+        )
+        const original = process.env.REDIS_URL
+        await cacheDisconnect()
+        process.env.REDIS_URL = 'redis://127.0.0.1:' + address.port
+        try {
+            await Promise.all([
+                cacheSetJsonWithTTL('offline:a', { value: 1 }, 60),
+                cacheSetJsonWithTTL('offline:b', { value: 2 }, 60)
+            ])
+            expect(await cacheGetJson('offline:a')).to.deep.equal({ value: 1 })
+            expect(await cacheGetJson('offline:b')).to.deep.equal({ value: 2 })
+        } finally {
+            await cacheDisconnect()
+            if (original === undefined) delete process.env.REDIS_URL
+            else process.env.REDIS_URL = original
+        }
     })
 })

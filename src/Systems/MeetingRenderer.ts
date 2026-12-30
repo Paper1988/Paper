@@ -7,7 +7,7 @@ import {
     formatTimeRemaining,
     truncateText
 } from '@/libs/meeting/utils.js'
-import PollRepository from '@/Systems/PollRepository.js'
+import { PollRepository } from '@/Systems/PollRepository.js'
 import {
     ActionStatus,
     MeetingStatus,
@@ -298,7 +298,7 @@ export class MeetingRenderer {
         const rows: ActionRowBuilder<ButtonBuilder>[] = []
 
         switch (poll.type) {
-            case 'yn':
+            case 'yn': {
                 // Yes/No buttons
                 const ynRow = new ActionRowBuilder<ButtonBuilder>().addComponents(
                     new ButtonBuilder()
@@ -317,6 +317,7 @@ export class MeetingRenderer {
 
                 rows.push(ynRow)
                 break
+            }
         }
 
         return rows

@@ -1,12 +1,42 @@
+import { paperCard } from '@/Systems/UI/PaperMessage.js'
 import {
     ActionRowBuilder,
     ButtonBuilder,
     ButtonStyle,
     ChatInputCommandInteraction,
-    EmbedBuilder,
+    MediaGalleryBuilder,
+    MediaGalleryItemBuilder,
+    MessageFlags,
     SlashCommandBuilder
 } from 'discord.js'
-import mal from 'mal-scraper'
+
+const API_BASE_URL = 'https://api.tenrai.org/v1'
+
+const MAX_SYNOPSIS_LENGTH = 3_500
+
+interface AnimeSearchResult {
+    title?: string | null
+    title_english?: string | null
+    synopsis?: string | null
+    type?: string | null
+    episodes?: number | null
+    score?: number | null
+    rating?: string | null
+    url?: string | null
+    images?: {
+        jpg?: {
+            large_image_url?: string | null
+            image_url?: string | null
+        } | null
+    } | null
+    aired?: {
+        string?: string | null
+    } | null
+}
+
+interface AnimeSearchResponse {
+    data?: AnimeSearchResult[]
+}
 
 export default {
     data: new SlashCommandBuilder()
@@ -27,34 +57,101 @@ export default {
                 .setRequired(true)
         ),
     async execute(interaction: ChatInputCommandInteraction) {
-        const search = interaction.options.getString('query')!
-        await interaction.deferReply()
-        await mal.getInfoFromName(search).then(async (data) => {
-            const embed = new EmbedBuilder()
-                .setTitle(data.title)
-                .setDescription(data.synopsis!)
-                .setAuthor({ name: `動漫搜尋結果: ${search}` })
-                .setImage(data.picture!)
-                .setColor('#5865F2')
-                .addFields(
-                    { name: '英文標題', value: `${data.englishTitle || '無'}` },
-                    { name: '類型', value: `${data.type || '無'}` },
-                    { name: '集數', value: `${data.episodes || '無'}` },
-                    { name: '分數', value: `${data.score || '無'}` },
-                    { name: '分級', value: `${data.rating || '無'}` },
-                    { name: '上映', value: `${data.aired || '無'}` }
-                )
-                .setFooter({
-                    text: `由 ${interaction.user.username} 查詢`,
-                    iconURL: interaction.user.displayAvatarURL({
-                        size: 2048
-                    })
-                })
-                .setTimestamp()
-            const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
-                new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(data.url).setLabel('查看更多')
-            )
-            await interaction.followUp({ embeds: [embed], components: [row] })
+        const search = interaction.options.getString('query', true).trim()
+
+        // Acknowledge with a real Components V2 message. IsComponentsV2 must be
+        // set on the initial response, not added later through deferReply/editReply.
+        await interaction.reply({
+            components: [
+                paperCard('# 正在搜尋動漫…\n請稍候，正在查詢資料庫。', 'loading').components[0]!
+            ],
+            flags: MessageFlags.IsComponentsV2
         })
+
+        try {
+            const url = new URL(`${API_BASE_URL}/anime`)
+            url.searchParams.set('q', search)
+            url.searchParams.set('limit', '1')
+            url.searchParams.set('sfw-strict', '')
+
+            const response = await fetch(url, {
+                headers: { Accept: 'application/json' },
+                signal: AbortSignal.timeout(8_000)
+            })
+
+            if (!response.ok) {
+                throw new Error(`Tenrai API returned HTTP ${response.status}`)
+            }
+
+            const payload = (await response.json()) as AnimeSearchResponse
+            const data = payload.data?.[0]
+
+            if (!data) {
+                await interaction.editReply({
+                    components: [
+                        paperCard(
+                            '# 找不到動漫資訊\n' +
+                                `找不到「${search}」的搜尋結果，請嘗試使用日文或英文名稱。`,
+                            'warning'
+                        ).components[0]!
+                    ]
+                })
+                return
+            }
+
+            const synopsis = data.synopsis?.trim() || '目前沒有可用的劇情簡介。'
+            const description =
+                synopsis.length > MAX_SYNOPSIS_LENGTH
+                    ? `${synopsis.slice(0, MAX_SYNOPSIS_LENGTH - 1)}…`
+                    : synopsis
+            const details = [
+                `**英文標題** · ${data.title_english || '無'}`,
+                `**類型** · ${data.type || '無'}`,
+                `**集數** · ${data.episodes ?? '無'}`,
+                `**分數** · ${data.score ?? '無'}`,
+                `**分級** · ${data.rating || '無'}`,
+                `**上映日期** · ${data.aired?.string || '無'}`
+            ]
+
+            const container = paperCard(
+                `# ${data.title || search}\n` +
+                    `搜尋結果 · ${search}\n\n` +
+                    `**劇情簡介**\n${description}\n\n` +
+                    details.join('\n'),
+                'neutral'
+            ).components[0]!
+            const imageUrl = data.images?.jpg?.large_image_url || data.images?.jpg?.image_url
+
+            if (imageUrl) {
+                container.addMediaGalleryComponents(
+                    new MediaGalleryBuilder().addItems(
+                        new MediaGalleryItemBuilder().setURL(imageUrl)
+                    )
+                )
+            }
+
+            const linkRow = data.url
+                ? new ActionRowBuilder<ButtonBuilder>().addComponents(
+                      new ButtonBuilder()
+                          .setStyle(ButtonStyle.Link)
+                          .setURL(data.url)
+                          .setLabel('查看更多')
+                  )
+                : null
+
+            await interaction.editReply({
+                components: linkRow ? [container, linkRow] : [container]
+            })
+        } catch (error) {
+            console.error('[anime] Failed to fetch anime information:', error)
+            await interaction.editReply({
+                components: [
+                    paperCard(
+                        '# 暫時無法取得動漫資訊\n' + '動漫資料服務目前無法回應，請稍後再試。',
+                        'error'
+                    ).components[0]!
+                ]
+            })
+        }
     }
 }
